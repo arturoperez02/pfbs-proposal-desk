@@ -50,6 +50,7 @@ Hosting: GitHub Pages from `main` (custom domain via `CNAME`). Pushing to `main`
   `properties`, `visits`, `visit_series` (proposals have `client_id` / `property_id`; the text client/property fields stay for display and old data).
 - Security is row level security plus `security definer` functions. `is_manager()` = Owner, Admin, Senior Estimator.
 - Update 044 (Arturo 11/3): `proposals_guard` lets **Owner, Admin or Senior Estimator** move a proposal past Needs Review, and **Owner or Admin** change a sent / approved job's scope without a revision (page: `canReview()` includes Admin, `canOverride()` = Owner/Admin used by `isLocked` / `ownerOverride` / the price-below-pricing override).
+- Update 045 (Arturo 11/24): the **Admin** (Oscar) adds / edits techs: Settings → Crew is editable for Admin with its own **Save crew** button (`crewCardHTML(..., own)`, `data-crewa="save"` → RPC `save_crew(crew, skills)`: only `crew` + `skillOptions` in settings, Owner or Admin, logged by the settings trigger); the rest of Settings stays Owner-only.
 - Zapier calls `rpc/<function>` with the anon key + a `token` checked by `zap_check()`. Single-jsonb functions need the
   header `Prefer: params=single-object`.
 - **Every update file starts with a guard** that refuses to run if the previous updates are missing, and must be safe to

@@ -4953,7 +4953,7 @@ document.addEventListener('click', e=>{ const b=e.target.closest && e.target.clo
   if(e.target.closest && e.target.closest('[data-spall]') && isManager()) spFileAll().catch(err=>toast('SharePoint: '+err.message)); });
 function renderSettings(){
   const owner = role()==='Owner', ro = owner?'':'disabled';
-  $('#setnote').textContent = owner ? 'Changes apply to everyone as soon as you save.' : 'Only the owner can change settings.';
+  $('#setnote').textContent = owner ? 'Changes apply to everyone as soon as you save.' : role()==='Admin' ? 'Only the owner can change settings, except the Crew list: add or edit techs there and press Save crew.' : 'Only the owner can change settings.';
   const lines=a=>a.map(x=>Array.isArray(x)?x.join(' | '):x).join('\n');
   const ta=(id,label,val,help)=>`<div class="card listedit"><h3>${label}</h3><textarea id="${id}" ${ro}>${esc(val)}</textarea><div class="note">${help}</div></div>`;
   $('#settingsBody').innerHTML = `${switchHTML(owner)}
@@ -5005,7 +5005,7 @@ function renderSettings(){
       <label class="f">Add a warehouse login<span style="display:flex;gap:6px"><input id="s-wh" type="email" placeholder="warehouse@pfbuildingservices.com" style="flex:1"><button type="button" class="btn small" id="whAdd">Add</button></span></label>
       <div class="note"><b>For warehouse staff and the tablet: the Warehouse only.</b> Add their email here (not under Team). They open <b>apps.pfbservices.com/warehouse.html</b>, type the email, tap <b>Email me a link</b> and create a password. They can use the warehouse and read upcoming jobs: no prices, proposals, clients or money, and if they open the CRM they land back in the Warehouse. The office team doesn't need to be listed here.</div>
       ${role()==='Owner'?`<div class="toolbar" style="margin:8px 0 0"><button type="button" class="btn ghost small" id="whCopy">Copy data from the old KitTracker</button></div><div id="whCopyMsg" class="note" style="margin:4px 0 0"></div>`:''}</div>`:''}
-    ${crewCardHTML(crew(), skillList(), ro)}
+    ${crewCardHTML(crew(), skillList(), owner||role()==='Admin'?'':ro, !owner&&role()==='Admin')}
     ${ta('s-esterms','Spanish words for crew emails', (S.esTerms||[]).join('\n'), 'English | Español, one per line (e.g. "Loading dock | Andén de carga"). The scope of work is translated with these plus the built-in list for techs who get their schedule in Spanish.')}
     ${ta('s-equip','Equipment (schedule)', equipList().join('\n'), 'One per line.')}
     ${ta('s-veh','Vehicles', (S.vehicles||[]).join('\n'), 'One per line, e.g. Truck 1 (white F-250). Vehicles added in Warehouse → Vehicles show up on the schedule too, so there is no need to type them twice.')}
@@ -5202,7 +5202,7 @@ let VC40=false;   // update 040 is in: visits.supervisor / visits.client_request
 const allTechs = () => [...new Set([...crewOn().map(c=>c[0]), ...normTechs(VIS.filter(v=>visEnd(v)>=addDays(iso(today()),-30)).flatMap(v=>v.techs||[]))])].filter(t=>!isSup(t));
 const skillsOf = n => (crew().find(c=>c[0]===crewName(n))||[])[3]||[];
 // Settings → Crew: one row per tech with a checkbox per capability (like TechSched)
-function crewCardHTML(rows, skills, ro){
+function crewCardHTML(rows, skills, ro, own){   // own = its own Save crew button (the Admin: Settings itself is Owner-only, update 045)
   const known=new Set(rows.map(c=>c[0].toLowerCase())), stray=[...new Set(VIS.flatMap(v=>v.techs||[]))].filter(t=>t && t!=='N/A' && !known.has(t.toLowerCase()) && crewName(t)===t);
   const row=(c,i)=>`<tr data-crew="${i}"><td><input data-cf="name" value="${esc(c[0]||'')}" placeholder="Full name" aria-label="Tech name" ${ro}></td>
     <td><input data-cf="email" type="email" value="${esc(c[1]||'')}" placeholder="email for their schedule" aria-label="Email" ${ro}></td>
@@ -5215,9 +5215,10 @@ function crewCardHTML(rows, skills, ro){
     <div class="note" style="margin:0 0 8px">One row per tech. Tick what each tech can do; the visit editor and New job page can then show only the techs who can do the job. Their schedule emails go out in the language picked here. <b>Other names</b>: any other way the name was typed (TechSched, old visits); they are merged into this tech everywhere. Untick <b>Active</b> for someone who left: they disappear from the pickers but stay on old visits.</div>
     <div class="toolbar" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><input id="crewQ" placeholder="Find a tech (name, other name, email)" style="flex:1;min-width:200px" aria-label="Find a tech"><select id="crewCapF" style="width:auto" aria-label="Show techs who can do"><option value="">Any capability</option>${skills.map(k=>`<option>${esc(k)}</option>`).join('')}</select><select id="crewOnF" style="width:auto" aria-label="Active or not"><option value="on">Active</option><option value="">Everyone</option><option value="off">Not active</option></select><span class="note" id="crewCount" style="margin:0"></span></div>
     <div class="tablewrap"><table class="crewtbl"><thead><tr><th>Tech</th><th>Email</th><th>Schedule email in</th><th>Capabilities</th><th>Other names</th><th>Active</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
-    ${ro?'':`<div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap"><button type="button" class="btn ghost small" data-crewa="add">+ Add tech</button><button type="button" class="btn ghost small" data-crewa="cap">+ Capability</button>${skills.length?`<select data-crewa="capdel" aria-label="Remove a capability" style="width:auto"><option value="">Remove a capability…</option>${skills.map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:''}<button type="button" class="btn ghost small" data-crewa="ts">Bring team from TechSched</button></div>`}
+    ${ro?'':`<div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap"><button type="button" class="btn ghost small" data-crewa="add">+ Add tech</button><button type="button" class="btn ghost small" data-crewa="cap">+ Capability</button>${skills.length?`<select data-crewa="capdel" aria-label="Remove a capability" style="width:auto"><option value="">Remove a capability…</option>${skills.map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:''}<button type="button" class="btn ghost small" data-crewa="ts">Bring team from TechSched</button>${own?'<span style="flex:1"></span><button type="button" class="btn small" data-crewa="save">Save crew</button>':''}</div>`}
     ${stray.length&&!ro?`<div class="lockline" style="margin:8px 0 0">On the schedule but not in the crew: ${stray.map(t=>`<button type="button" class="btn ghost small" data-crewadd="${esc(t)}">+ ${esc(t)}</button>`).join(' ')}<div class="note" style="margin:4px 0 0">Add the ones who are real techs. If it's someone already listed under another spelling, type it in their <b>Other names</b> instead.</div></div>`:''}
     <input type="hidden" id="crewSkills" value="${esc(JSON.stringify(skills))}"></div>`; }
+const crewSaveWord = () => document.querySelector('#crewCard [data-crewa="save"]') ? 'Save crew' : 'Save settings';
 const capSum = L => L.length ? `${esc(L.slice(0,2).join(', '))}${L.length>2?` +${L.length-2}`:''}` : '<span class="muted">None</span>';
 function crewFilter(){ const box=document.getElementById('crewCard'); if(!box) return; const q=norm(box.querySelector('#crewQ')?.value||''), k=box.querySelector('#crewCapF')?.value||'', on=box.querySelector('#crewOnF')?.value??'on'; let n=0, all=0;
   for(const tr of box.querySelectorAll('tr[data-crew]')){ all++; const g=f=>tr.querySelector(`[data-cf="${f}"]`); const nm=g('name').value;
@@ -5237,19 +5238,23 @@ function redrawCrewCard(mut){ const cur=readCrewCard(), rows=cur.crew, skills=cu
   const box=document.getElementById('crewCard'); const blanks=[...box.querySelectorAll('tr[data-crew]')].filter(tr=>!tr.querySelector('[data-cf="name"]').value.trim()).length;
   for(let i=0;i<blanks;i++) rows.push(['','','es',[]]); mut&&mut(rows, skills);
   const keep=['crewQ','crewCapF','crewOnF'].map(id=>box.querySelector('#'+id)?.value);
-  box.outerHTML=crewCardHTML(rows, skills, ''); const nb=document.getElementById('crewCard'); ['crewQ','crewCapF','crewOnF'].forEach((id,i)=>{ const el=nb.querySelector('#'+id); if(el && keep[i]!=null && [...(el.options||[{value:keep[i]}])].some(o=>o.value===keep[i])) el.value=keep[i]; }); crewFilter(); }
+  box.outerHTML=crewCardHTML(rows, skills, '', !!box.querySelector('[data-crewa="save"]')); const nb=document.getElementById('crewCard'); ['crewQ','crewCapF','crewOnF'].forEach((id,i)=>{ const el=nb.querySelector('#'+id); if(el && keep[i]!=null && [...(el.options||[{value:keep[i]}])].some(o=>o.value===keep[i])) el.value=keep[i]; }); crewFilter(); }
 document.addEventListener('click', async e=>{
   const t=e.target; if(!t.closest || !t.closest('#crewCard')) return;
   const del=t.closest('[data-crewdel]'); if(del){ const tr=del.closest('tr'); const n=tr.querySelector('[data-cf="name"]').value.trim(); if(!n || confirm(`Remove ${n} from the crew? Their name stays on old visits. (To keep them on old jobs but out of the pickers, untick Active instead.)`)) { tr.remove(); } return; }
-  const add=t.closest('[data-crewadd]'); if(add){ redrawCrewCard(rows=>rows.push([add.dataset.crewadd,'','es',[]])); toast('Added. Tick their capabilities, then Save settings.'); return; }
+  const add=t.closest('[data-crewadd]'); if(add){ redrawCrewCard(rows=>rows.push([add.dataset.crewadd,'','es',[]])); toast(`Added. Tick their capabilities, then ${crewSaveWord()}.`); return; }
   const a=t.closest('button[data-crewa]')?.dataset.crewa; if(!a) return;
+  if(a==='save'){ const cur=readCrewCard(); t.disabled=true;
+    const {error}=await sb.rpc('save_crew', {crew:cur.crew, skills:cur.skillOptions}); t.disabled=false;
+    if(error){ toast(/function|schema cache|not find/i.test(error.message||'')?'Run database update 045 in Supabase first.':error.message); return; }
+    S.crew=cur.crew; S.skillOptions=cur.skillOptions; toast(`Crew saved (${cur.crew.length} tech${cur.crew.length===1?'':'s'})`); fixTechNames(); renderAll(); return; }
   if(a==='add'){ redrawCrewCard(rows=>rows.push(['','','es',[]])); const L=document.querySelectorAll('#crewCard [data-cf="name"]'); L[L.length-1]?.focus(); return; }
   if(a==='cap'){ const r=await formDialog('New capability', '<label class="f">Capability<input name="k" placeholder="e.g. Rope Access" required></label>', 'Add'); const k=(r?.k||'').trim(); if(!k) return; redrawCrewCard((rows,sk)=>{ if(!sk.some(x=>x.toLowerCase()===k.toLowerCase())) sk.push(k); }); return; }
   if(a==='ts'){ t.disabled=true; const T=await tsTeam(); t.disabled=false; if(!T){ toast('Could not reach TechSched.'); return; }
     T.techs=[...new Set([...T.techs, ...VIS.filter(v=>String(v.ext_id||'').startsWith('techsched:')).flatMap(v=>v.techs||[])])].filter(x=>x && x!=='N/A');
     const before=crew(); S.crew=readCrewCard().crew; const M=teamMerge(T); S.crew=before;
     redrawCrewCard((rows,sk)=>{ rows.splice(0, rows.length, ...M.crew); for(const k of M.skillOptions) if(!sk.includes(k)) sk.push(k); });
-    toast(`TechSched: ${M.added.length} added, ${M.updated.length} updated. Check the rows, then Save settings.`); } });
+    toast(`TechSched: ${M.added.length} added, ${M.updated.length} updated. Check the rows, then ${crewSaveWord()}.`); } });
 document.addEventListener('input', e=>{ if(e.target.id==='crewQ') crewFilter(); });
 document.addEventListener('change', e=>{ if(['crewCapF','crewOnF'].includes(e.target.id) || e.target.dataset?.cf==='on'){ crewFilter(); return; }
   if(e.target.dataset?.cap!=null){ const dd=e.target.closest('.capdd'); dd.querySelector('summary').innerHTML=capSum([...dd.querySelectorAll('[data-cap]:checked')].map(x=>x.dataset.cap)); return; } });

@@ -557,3 +557,20 @@ console.log(`db: all ${files.length} updates ran twice; service report checks pa
   await db.exec(`reset role;`);
   console.log('db: admin runs jobs passed');
 }
+// 045: the Admin can add and edit technicians (the Crew list only; the rest of Settings stays Owner-only)
+{
+  const q1 = async s => (await db.query(s)).rows[0];
+  await db.exec(`reset role; update settings set data = jsonb_set(data, '{expiryDays}', '90') where id = 1;
+    select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000003","email":"adm@x.com"}',false); set role authenticated;`);
+  const n = (await q1(`select save_crew('[["Ana Tech","ana@example.com","es",["Swing Stage"]],["Beto Demo","","en",[]]]'::jsonb, '["Swing Stage","Field supervisor"]'::jsonb) n`)).n;
+  assert.equal(n, 2);
+  await assert.rejects(db.query(`select save_crew('[["", "x@example.com", "es", []]]'::jsonb)`), /needs a name/);
+  await db.exec(`reset role;`);
+  const d = (await q1(`select data from settings where id = 1`)).data;
+  assert.deepEqual(d.crew.map(r => r[0]), ['Ana Tech', 'Beto Demo']); assert.deepEqual(d.skillOptions, ['Swing Stage', 'Field supervisor']); assert.equal(Number(d.expiryDays), 90, 'nothing else changed');
+  assert.ok((await q1(`select count(*)::int c from admin_log where area = 'Settings' and item = 'crew' and by_name = 'Test Admin'`)).c >= 1, 'logged with who');
+  await db.exec(`select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","email":"e@x.com"}',false); set role authenticated;`);
+  await assert.rejects(db.query(`select save_crew('[]'::jsonb)`), /owner or admin/, 'estimators cannot');
+  await db.exec(`reset role;`);
+  console.log('db: admin edits the crew passed');
+}

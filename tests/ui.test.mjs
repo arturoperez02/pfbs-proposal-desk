@@ -2573,6 +2573,25 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 88. Arturo 11/24: the Admin (Oscar) adds a technician from Settings → Crew with its own Save crew button
+{
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t88 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(() => { try { sessionStorage.clear(); } catch (_) {} window.MOCK_RPC = { save_crew: a => { window.__crew = a; return { data: a.crew.length, error: null }; } }; });
+  await pg.goto(BASE + '?u=o@x.com'); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#crewCard [data-crewa="save"]', T);
+  assert.equal(await pg.$('#saveS'), null, 'the rest of Settings stays Owner-only');
+  assert.match(await pg.textContent('#setnote'), /except the Crew list/);
+  await pg.click('#crewCard [data-crewa="add"]');
+  await pg.evaluate(() => { const R = [...document.querySelectorAll('#crewCard tr[data-crew]')].pop(); R.querySelector('[data-cf="name"]').value = 'Nuevo Tecnico'; R.querySelector('[data-cf="email"]').value = 'nuevo@example.com'; });
+  assert.ok(await pg.$('#crewCard [data-crewa="save"]'), 'Save crew stays after adding a row');
+  await pg.click('#crewCard [data-crewa="save"]'); await pg.waitForTimeout(400);
+  const sent = await pg.evaluate(() => window.__crew);
+  assert.ok(sent && sent.crew.some(r => r[0] === 'Nuevo Tecnico' && r[1] === 'nuevo@example.com' && r[2] === 'es'), JSON.stringify(sent));
+  assert.ok(await pg.$$eval('#crewCard [data-cf="name"]', e => e.some(x => x.value === 'Nuevo Tecnico')), 'the new tech stays after the redraw');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
