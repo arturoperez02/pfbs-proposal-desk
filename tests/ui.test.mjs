@@ -2631,6 +2631,35 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 91. Arturo 11/30: Janitorial bid sheet — priced per sq ft per month; hours from sq ft ÷ pace × nights; janitor wage; rate for the target margin; day porter
+{
+  const pr = { num: 'PFBS-1391', date_sent: null, sent_by: 'Arturo', client: 'Jan Co', property: '1 Jan St', site_address: '1 Jan St', contact_name: 'Jo', contact_email: 'jo@jan.example', status: 'Estimating', items: [{ type: 'Base', qty: 1, description: 'Nightly janitorial service', amount: null }] };
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t91 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(x => { window.MOCK_EXTRA = [x]; sessionStorage.clear(); }, pr);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="pipeline"]'); await pg.waitForTimeout(200); await pg.evaluate(() => [...document.querySelectorAll('[data-f], [data-filter]')].find(x => /^All/.test(x.textContent.trim()))?.click()); await pg.waitForTimeout(200);
+  await pg.click('tr[data-id="PFBS-1391"]'); await pg.waitForSelector('[data-est="0"]', T);
+  await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
+  assert.equal(await pg.$eval('#estSheet', e => e.value), 'JN', 'a janitorial line opens the janitorial sheet');
+  assert.match(await pg.textContent('#est .esthead .sub'), /per month/);
+  await pg.fill('#est [data-e="units.0.qty"]', '100000'); await pg.waitForTimeout(150);
+  const crew = await pg.evaluate(() => [...document.querySelectorAll('#est [data-e$=".hours"]')].map(x => x.value).filter(v => v !== '0'));
+  assert.deepEqual(crew, ['481.5'], '100,000 sq ft ÷ 4,500 × 5 nights × 4.33 weeks');
+  assert.equal(await pg.$eval('#est [data-e$=".wage"]', e => e.value), '20', 'janitor wage, not the window tech wage');
+  assert.match(await pg.textContent('#jnHint'), /22\.2 cleaner-hours a night/);
+  await pg.click('#jnRate'); await pg.waitForTimeout(150);
+  const m = await pg.textContent('#estTot .mrow');
+  const mp = Number((m.match(/(\d+(?:\.\d+)?)%/) || [])[1]); assert.ok(mp >= 45, 'the suggested rate meets the 45% target: ' + m);
+  await pg.fill('#est [data-jn="porterHrs"]', '8'); await pg.waitForTimeout(200);
+  assert.ok(await pg.$('#est [data-e="units.1.qty"]'), 'day porter row added');
+  assert.equal(await pg.$eval('#est [data-e="units.1.qty"]', e => e.value), '173.3', '8 h × 5 days × 4.33 weeks');
+  await pg.click('#estUse'); await pg.waitForTimeout(2500);
+  const it = await pg.evaluate(() => DBX.proposals.find(p => p.num === 'PFBS-1391').items[0]);
+  assert.equal(it.frequency, 'Monthly', 'janitorial line is monthly'); assert.ok(it.amount > 0 && it.estimate.sheet === 'JN');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
