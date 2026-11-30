@@ -6172,9 +6172,10 @@ $('#schedBody').addEventListener('click', e=>{ const t=e.target;
   if(t.id==='schTs'){ techSchedImport(); return; }
   if(t.id==='schEvent'){ const v=visitDraft(null, iso(today())); visEdit(v); return; }
   const c=t.closest('[data-vis]'); if(c){ openVisCard(c); return; }
+  // "+N more" on a busy day: picking a job opens the same card as a click on the calendar (Oscar 11/30: it opened the visit editor, which for a visit with no CRM job showed the pick-a-job list)
   const dl=t.closest('[data-daylist]'); if(dl){ const ds=dl.dataset.daylist, L=VIS.filter(v=>v.status!=='Cancelled' && visOn(v,ds) && schShow(v));
     const d=document.createElement('dialog'); d.className='ask'; d.innerHTML=`<h3>${dLong(ds,'en')}</h3>${L.map(v=>`<div><button type="button" class="vchip" data-vis="${esc(v.id)}" style="width:100%">${esc(t12(v.start_time))} ${esc(visLabel(v))}${(v.techs||[]).length?' — '+esc(v.techs.join(', ')):''}</button></div>`).join('')}<div class="toolbar"><span style="flex:1"></span><button type="button" class="btn ghost" data-a="x">Close</button></div>`;
-    document.body.appendChild(d); d.addEventListener('click', ev=>{ const x=ev.target.closest('[data-vis]'); if(x){ d.close(); d.remove(); const v=VIS.find(y=>y.id===x.dataset.vis); if(v) visEdit(v); } if(ev.target.closest('[data-a="x"]')){ d.close(); d.remove(); } }); d.showModal(); return; }
+    document.body.appendChild(d); d.addEventListener('click', ev=>{ const x=ev.target.closest('[data-vis]'); if(x){ d.close(); d.remove(); const v=VIS.find(y=>y.id===x.dataset.vis); if(v){ try{ visPop(v, dl); if(!document.querySelector('.vpop')) throw new Error('no card'); }catch(_){ visPopClose(); visEdit(v); } } } if(ev.target.closest('[data-a="x"]')){ d.close(); d.remove(); } }); d.showModal(); return; }
   const cell=t.closest('[data-day]'); if(cell && isManager()){ const v=visitDraft(null, cell.dataset.day); v.kind='job'; v.title=''; visEdit(v); }
 });
 $('#moneyBody').addEventListener('input', e=>{ if(e.target.id==='mFind'){ mFind=e.target.value; const pos=e.target.selectionStart; $('#mInv').innerHTML=invListHTML(); const q=$('#mFind'); q.focus(); q.setSelectionRange(pos,pos); } });

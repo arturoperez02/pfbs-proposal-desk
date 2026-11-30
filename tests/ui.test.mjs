@@ -2614,6 +2614,23 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 90. Oscar 11/30: a day with many jobs → "+N more" → clicking one opens that job's card (not the pick-a-job visit editor)
+{
+  const now = new Date(), ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, D15 = `${ym}-15`;
+  const jj = { num: 'PFBS-1390', date_sent: '2026-10-01', sent_by: 'Arturo', client: 'Busy Day Co', property: '7 Busy St', amount: 500, status: 'Scheduled', date_resolved: '2026-10-10', hcp_job: '30700', contract_on: '2026-10-01', items: [{ type: 'Service', qty: 1, description: 'Windows', amount: 500 }] };
+  const vis = [0, 1, 2, 3, 4, 5, 6].map(i => ({ id: 'bd' + i, num: i === 6 ? 'PFBS-1390' : null, job_no: String(30700 + i), kind: 'job', status: 'Scheduled', visit_date: D15, start_time: `${String(6 + i).padStart(2, '0')}:00`, end_time: '15:00', address: `${i} Busy St`, client: 'Busy Day Co', title: `${i} Busy St`, techs: [], work: [], equipment: [] }));
+  const pg = await b.newPage({ viewport: { width: 1300, height: 950 } }); pg.on('pageerror', e => errs.push('t90 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(([x, v]) => { try { sessionStorage.clear(); localStorage.setItem('pfbs.schView', 'month'); } catch (_) {} window.MOCK_EXTRA = [x]; window.MOCK_VIS = v; }, [jj, vis]);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="schedule"]'); await pg.waitForSelector(`[data-daylist="${D15}"]`, T);
+  await pg.click(`[data-daylist="${D15}"]`); await pg.waitForSelector('dialog.ask [data-vis="bd6"]', T);
+  await pg.click('dialog.ask [data-vis="bd6"]'); await pg.waitForSelector('.vpop', T);
+  assert.match(await pg.textContent('.vpop'), /Job #30706[\s\S]*Open job/, 'the job card opens');
+  assert.equal(await pg.$('dialog.schedpop'), null, 'not the visit editor');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
