@@ -5167,7 +5167,7 @@ $('#settingsBody').addEventListener('click', async e=>{
       ...readCrewCard(), esTerms:L('s-esterms').filter(l=>l.includes('|')), equipment:L('s-equip'), vehicles:L('s-veh'),
       invoice:{ reminders:String($('#s-invrem').value||'').split(/[,\s]+/).map(Number).filter(n=>Number.isFinite(n)).sort((a,b)=>a-b), terms:Math.max(0,Math.round(num($('#s-invterms').value)??30)), message:$('#s-invmsg').value.trim(), footer:$('#s-invfoot').value.trim(), address:$('#s-invaddr').value.trim(), phone:$('#s-invphone').value.trim(), email:$('#s-invemail').value.trim(), website:$('#s-invweb').value.trim(), license:$('#s-invlic').value.trim() } };
     const {error}=await sb.from('settings').update({data, updated_at:new Date().toISOString(), updated_by:me.name}).eq('id',1);
-    if(error){ toast(error.message); return; } S=Object.assign(structuredClone(DEFAULTS),data); toast('Settings saved'); renderAll(); fixTechNames();
+    if(error){ toast(error.message); return; } S=Object.assign(structuredClone(DEFAULTS),data); toast('Settings saved'); renderAll(); await fixTechNames(); await offUpcoming();
   }
 });
 $('#settingsBody').addEventListener('change', async e=>{
@@ -5199,11 +5199,30 @@ const normVis = L => { for(const v of L||[]) if(Array.isArray(v.techs)) v.techs=
 const isSup = n => ((crew().find(c=>c[0]===crewName(n))||[])[3]||[]).some(x=>/supervisor/i.test(x));
 const supList = () => crewOn().filter(c=>isSup(c[0])).map(c=>c[0]);
 let VC40=false;   // update 040 is in: visits.supervisor / visits.client_request
-const allTechs = () => [...new Set([...crewOn().map(c=>c[0]), ...normTechs(VIS.filter(v=>visEnd(v)>=addDays(iso(today()),-30)).flatMap(v=>v.techs||[]))])].filter(t=>!isSup(t));
+// Arturo 11/30: once the crew list is set up, it is the only list of techs (someone removed or not Active is gone from the pickers, filters, emails and the By person view);
+// before that, the names on recent visits fill in
+const crewSet = () => S.crew && S.crew.length>0;
+const inCrew = t => crewOn().some(c=>c[0]===crewName(t));
+const allTechs = () => crewSet() ? crewOn().map(c=>c[0]).filter(t=>!isSup(t)) : [...new Set([...crewOn().map(c=>c[0]), ...normTechs(VIS.filter(v=>visEnd(v)>=addDays(iso(today()),-30)).flatMap(v=>v.techs||[]))])].filter(t=>!isSup(t));
+// people still on upcoming visits / repeat jobs who are not (active) in the crew
+function goneOnUpcoming(){ if(!crewSet()) return []; const td=iso(today()), M=new Map();
+  for(const v of VIS) if(v.status==='Scheduled' && visEnd(v)>=td) for(const t of v.techs||[]) if(t && !isSup(t) && !inCrew(t)){ const x=M.get(t)||{name:t, n:0, next:v.visit_date, ser:0}; x.n++; if(v.visit_date<x.next) x.next=v.visit_date; M.set(t,x); }
+  for(const r of SER) if(r.active!==false) for(const t of (r.template?.techs||[])) if(t && !isSup(t) && !inCrew(t)){ const x=M.get(t)||{name:t, n:0, next:null, ser:0}; x.ser++; M.set(t,x); }
+  return [...M.values()]; }
+// after saving the crew: take people who were removed (or set not Active) off the upcoming visits and repeat jobs. Past visits keep them (history / hours).
+async function offUpcoming(){ if(!isManager() || !VISOK) return; const L=goneOnUpcoming(); if(!L.length) return;
+  const r=await formDialog('Take them off upcoming jobs?', `<div class="note" style="margin:0 0 8px">These people are not on the crew list (removed or not Active) but are still assigned to upcoming visits. Past visits keep their names.</div>
+    ${L.map(x=>`<label style="display:block;margin:6px 0;font-weight:400"><input type="checkbox" name="g_${esc(x.name)}" value="1" checked> <b>${esc(x.name)}</b> <span class="note" style="margin:0">${x.n?`${x.n} upcoming visit${x.n===1?'':'s'}${x.next?', next '+esc(fmtD(x.next)):''}`:''}${x.n&&x.ser?' · ':''}${x.ser?`${x.ser} repeat job${x.ser===1?'':'s'}`:''}</span></label>`).join('')}
+    <div class="note" style="margin:8px 0 0">If one of them is really a tech, untick them here and add them to the crew (or put the name under <b>Other names</b> of the right tech).</div>`, 'Take them off');
+  if(!r) return; const gone=new Set(L.map(x=>x.name).filter(n=>r['g_'+n]==='1')); if(!gone.size) return;
+  const td=iso(today()); let n=0, bad=0;
+  for(const v of VIS.filter(v=>v.status==='Scheduled' && visEnd(v)>=td && (v.techs||[]).some(t=>gone.has(t)))){ const u=await sb.from('visits').update({techs:(v.techs||[]).filter(t=>!gone.has(t))}).eq('id',v.id); if(u.error) bad++; else n++; }
+  for(const x of SER.filter(x=>x.active!==false && (x.template?.techs||[]).some(t=>gone.has(t)))){ const u=await sb.from('visit_series').update({template:{...x.template, techs:x.template.techs.filter(t=>!gone.has(t))}}).eq('id',x.id); if(u.error) bad++; else n++; }
+  toast(bad?`Updated ${n}; ${bad} could not be changed`:`${[...gone].join(', ')} taken off ${n} upcoming visit${n===1?'':'s'} / repeat job${n===1?'':'s'}`); await loadSchedule(); }
 const skillsOf = n => (crew().find(c=>c[0]===crewName(n))||[])[3]||[];
 // Settings → Crew: one row per tech with a checkbox per capability (like TechSched)
 function crewCardHTML(rows, skills, ro, own){   // own = its own Save crew button (the Admin: Settings itself is Owner-only, update 045)
-  const known=new Set(rows.map(c=>c[0].toLowerCase())), stray=[...new Set(VIS.flatMap(v=>v.techs||[]))].filter(t=>t && t!=='N/A' && !known.has(t.toLowerCase()) && crewName(t)===t);
+  const known=new Set(rows.map(c=>c[0].toLowerCase())), stray=(crewSet()?goneOnUpcoming().map(x=>x.name):[...new Set(VIS.flatMap(v=>v.techs||[]))]).filter(t=>t && t!=='N/A' && !known.has(t.toLowerCase()) && crewName(t)===t), gone=crewSet()?goneOnUpcoming():[];   // once the crew is set up: only names still on upcoming jobs (Arturo 11/30: a removed tech kept showing)
   const row=(c,i)=>`<tr data-crew="${i}"><td><input data-cf="name" value="${esc(c[0]||'')}" placeholder="Full name" aria-label="Tech name" ${ro}></td>
     <td><input data-cf="email" type="email" value="${esc(c[1]||'')}" placeholder="email for their schedule" aria-label="Email" ${ro}></td>
     <td><select data-cf="lang" aria-label="Email language" ${ro}><option value="es" ${c[2]!=='en'?'selected':''}>Español</option><option value="en" ${c[2]==='en'?'selected':''}>English</option></select></td>
@@ -5216,7 +5235,7 @@ function crewCardHTML(rows, skills, ro, own){   // own = its own Save crew butto
     <div class="toolbar" style="margin:0 0 8px;flex-wrap:wrap;gap:6px"><input id="crewQ" placeholder="Find a tech (name, other name, email)" style="flex:1;min-width:200px" aria-label="Find a tech"><select id="crewCapF" style="width:auto" aria-label="Show techs who can do"><option value="">Any capability</option>${skills.map(k=>`<option>${esc(k)}</option>`).join('')}</select><select id="crewOnF" style="width:auto" aria-label="Active or not"><option value="on">Active</option><option value="">Everyone</option><option value="off">Not active</option></select><span class="note" id="crewCount" style="margin:0"></span></div>
     <div class="tablewrap"><table class="crewtbl"><thead><tr><th>Tech</th><th>Email</th><th>Schedule email in</th><th>Capabilities</th><th>Other names</th><th>Active</th><th></th></tr></thead><tbody>${rows.map(row).join('')}</tbody></table></div>
     ${ro?'':`<div class="toolbar" style="margin:8px 0 0;flex-wrap:wrap"><button type="button" class="btn ghost small" data-crewa="add">+ Add tech</button><button type="button" class="btn ghost small" data-crewa="cap">+ Capability</button>${skills.length?`<select data-crewa="capdel" aria-label="Remove a capability" style="width:auto"><option value="">Remove a capability…</option>${skills.map(k=>`<option>${esc(k)}</option>`).join('')}</select>`:''}<button type="button" class="btn ghost small" data-crewa="ts">Bring team from TechSched</button>${own?'<span style="flex:1"></span><button type="button" class="btn small" data-crewa="save">Save crew</button>':''}</div>`}
-    ${stray.length&&!ro?`<div class="lockline" style="margin:8px 0 0">On the schedule but not in the crew: ${stray.map(t=>`<button type="button" class="btn ghost small" data-crewadd="${esc(t)}">+ ${esc(t)}</button>`).join(' ')}<div class="note" style="margin:4px 0 0">Add the ones who are real techs. If it's someone already listed under another spelling, type it in their <b>Other names</b> instead.</div></div>`:''}
+    ${!ro&&(stray.length||gone.length)?`<div class="lockline" style="margin:8px 0 0">${crewSet()?'Not in the crew but still on upcoming jobs:':'On the schedule but not in the crew:'} ${stray.map(t=>`<button type="button" class="btn ghost small" data-crewadd="${esc(t)}">+ ${esc(t)}</button>`).join(' ')}${gone.filter(x=>!stray.includes(x.name)).map(x=>`<b>${esc(x.name)}</b>`).join(', ')}${gone.length?` <button type="button" class="btn small" data-crewa="offup">Take them off upcoming jobs…</button>`:''}<div class="note" style="margin:4px 0 0">+ adds a real tech to the crew (or type the name under the right tech's <b>Other names</b>). Someone who left: <b>Take them off upcoming jobs</b>; past visits keep their name.</div></div>`:''}
     <input type="hidden" id="crewSkills" value="${esc(JSON.stringify(skills))}"></div>`; }
 const crewSaveWord = () => document.querySelector('#crewCard [data-crewa="save"]') ? 'Save crew' : 'Save settings';
 const capSum = L => L.length ? `${esc(L.slice(0,2).join(', '))}${L.length>2?` +${L.length-2}`:''}` : '<span class="muted">None</span>';
@@ -5244,10 +5263,11 @@ document.addEventListener('click', async e=>{
   const del=t.closest('[data-crewdel]'); if(del){ const tr=del.closest('tr'); const n=tr.querySelector('[data-cf="name"]').value.trim(); if(!n || confirm(`Remove ${n} from the crew? Their name stays on old visits. (To keep them on old jobs but out of the pickers, untick Active instead.)`)) { tr.remove(); } return; }
   const add=t.closest('[data-crewadd]'); if(add){ redrawCrewCard(rows=>rows.push([add.dataset.crewadd,'','es',[]])); toast(`Added. Tick their capabilities, then ${crewSaveWord()}.`); return; }
   const a=t.closest('button[data-crewa]')?.dataset.crewa; if(!a) return;
+  if(a==='offup'){ await offUpcoming(); renderSettings(); return; }
   if(a==='save'){ const cur=readCrewCard(); t.disabled=true;
     const {error}=await sb.rpc('save_crew', {crew:cur.crew, skills:cur.skillOptions}); t.disabled=false;
     if(error){ toast(/function|schema cache|not find/i.test(error.message||'')?'Run database update 045 in Supabase first.':error.message); return; }
-    S.crew=cur.crew; S.skillOptions=cur.skillOptions; toast(`Crew saved (${cur.crew.length} tech${cur.crew.length===1?'':'s'})`); fixTechNames(); renderAll(); return; }
+    S.crew=cur.crew; S.skillOptions=cur.skillOptions; toast(`Crew saved (${cur.crew.length} tech${cur.crew.length===1?'':'s'})`); renderAll(); await fixTechNames(); await offUpcoming(); return; }
   if(a==='add'){ redrawCrewCard(rows=>rows.push(['','','es',[]])); const L=document.querySelectorAll('#crewCard [data-cf="name"]'); L[L.length-1]?.focus(); return; }
   if(a==='cap'){ const r=await formDialog('New capability', '<label class="f">Capability<input name="k" placeholder="e.g. Rope Access" required></label>', 'Add'); const k=(r?.k||'').trim(); if(!k) return; redrawCrewCard((rows,sk)=>{ if(!sk.some(x=>x.toLowerCase()===k.toLowerCase())) sk.push(k); }); return; }
   if(a==='ts'){ t.disabled=true; const T=await tsTeam(); t.disabled=false; if(!T){ toast('Could not reach TechSched.'); return; }
@@ -5399,7 +5419,7 @@ function renderSchedule(){
     const row=(name, lab, list, cls='')=>`<div class="pname ${cls}">${lab}</div>${days.map(ds=>`<div class="scell pcell ${ds===td?'today':''}" data-day="${ds}">${onDay(list,ds).map(v=>visChip(v,ds,mgr)).join('')}</div>`).join('')}`;
     grid=`<div class="pgrid"><div class="pname phead"></div>${days.map(ds=>`<div class="shead ${ds===td?'tdh':''}">${esc(parse(ds).toLocaleDateString('en-US',{weekday:'short',month:'numeric',day:'numeric'}))}</div>`).join('')}
       ${sups.length?`<div class="psec">Field supervisors</div>${sups.map(n=>row(n, `🦺 ${esc(n)}`, inRange.filter(v=>v.supervisor===n), 'sup')).join('')}<div class="psec">Techs</div>`:''}
-      ${people.map(n=>row(n, esc(n), inRange.filter(v=>(v.techs||[]).includes(n)))).join('')}
+      ${people.map(n=>row(n, crewSet()&&!inCrew(n)?`${esc(n)} <span class="note" style="margin:0" title="Removed from the crew or not Active; still on these visits">(not in crew)</span>`:esc(n), inRange.filter(v=>(v.techs||[]).includes(n)))).join('')}
       ${row('', '<span style="color:#d33">No techs yet</span>', inRange.filter(v=>!(v.techs||[]).length))}
       ${(ev=>ev.length?row('', 'Events', ev):'')(L.filter(v=>v.kind==='event' && visEnd(v)>=days[0] && v.visit_date<=days[6]))}</div>`;
   } else {

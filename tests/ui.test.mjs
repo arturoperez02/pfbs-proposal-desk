@@ -2592,6 +2592,28 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 89. Arturo 11/30: a tech removed from the crew (Rolando) is gone from the schedule's lists and can be taken off upcoming jobs; past visits keep him
+{
+  const dd = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+  const crewS = { crew: [['Rigo Perez', 'rigo@example.com', 'es', []], ['Ana Tech', 'ana@example.com', 'en', []]] };
+  const vis = [{ id: 'rv1', kind: 'job', status: 'Scheduled', visit_date: dd(3), start_time: '08:00', end_time: '12:00', address: '1 Up St', techs: ['Rigo Perez', 'Rolando'], work: [], equipment: [] },
+               { id: 'rv2', kind: 'job', status: 'Done', visit_date: dd(-5), start_time: '08:00', end_time: '12:00', address: '2 Past St', techs: ['Rolando'], work: [], equipment: [] }];
+  const pg = await b.newPage({ viewport: { width: 1300, height: 950 } }); pg.on('pageerror', e => errs.push('t89 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(([s, v]) => { try { sessionStorage.clear(); localStorage.removeItem('pfbs.schView'); } catch (_) {} window.MOCK_SETTINGS = s; window.MOCK_VIS = v; }, [crewS, vis]);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="schedule"]'); await pg.waitForSelector('#schTech', T);
+  assert.deepEqual(await pg.$$eval('#schTech option', L => L.map(o => o.textContent)), ['All techs', 'Rigo Perez', 'Ana Tech'], 'removed tech not in the list');
+  await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#crewCard [data-crewa="offup"]', T);
+  assert.match(await pg.textContent('#crewCard .lockline'), /still on upcoming jobs[\s\S]*Rolando/);
+  await pg.click('#crewCard [data-crewa="offup"]'); await pg.waitForSelector('dialog.ask [name="g_Rolando"]', T);
+  assert.match(await pg.textContent('dialog.ask'), /Rolando[\s\S]*1 upcoming visit/);
+  await pg.click('dialog.ask [data-a="ok"]'); await pg.waitForTimeout(600);
+  assert.deepEqual(await pg.evaluate(() => DBX.visits.filter(v => v.id.startsWith('rv')).map(v => v.techs)), [['Rigo Perez'], ['Rolando']], 'off the upcoming visit; the past one keeps him');
+  assert.equal(await pg.$('#crewCard [data-crewa="offup"]'), null, 'nothing left to clean up');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
