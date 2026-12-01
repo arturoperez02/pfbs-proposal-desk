@@ -2671,10 +2671,15 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
   assert.equal(await pg.$eval('[data-it="description"]', e => e.value), 'Janitorial service, 5 nights a week (Monday–Friday)', 'the line is just the title');
   assert.match(await pg.textContent('.jnrow'), /Scope of services[\s\S]*4 areas[\s\S]*client provides/, 'scope from the library, client supplies');
+  // a "Janitorial … & Day Porter" line is still the main line: the scope button stays (Arturo 12/1, PFBS-0895)
+  await pg.fill('[data-it="description"]', 'Janitorial service, 5 nights a week (Monday–Friday) & Day Porter 5 days a week'); await pg.dispatchEvent('[data-it="description"]', 'change'); await pg.waitForTimeout(150);
+  assert.ok(await pg.$('[data-jnscope="0"]'), 'scope button on a janitorial + porter line');
+  await pg.fill('[data-it="description"]', 'Janitorial service, 5 nights a week (Monday–Friday)'); await pg.dispatchEvent('[data-it="description"]', 'change'); await pg.waitForTimeout(150);
   // the scope editor: supplies by PF ($450/mo, its own line), add an area, change a task's frequency
   await pg.click('[data-jnscope="0"]'); await pg.waitForSelector('dialog.jnscope', T);
   await pg.click('dialog.jnscope [data-sup="pf"]'); await pg.fill('#jsSupP', '450');
   await pg.click('dialog.jnscope [data-aadd="Elevators & stairwells"]');
+  assert.ok(await pg.$('dialog.jnscope [data-aadd="Day porter (daytime)"]'), 'day porter area in the library');
   await pg.click('dialog.jnscope [data-tf="0.0.w"]');
   { const [bg, c] = await pg.$eval('dialog.jnscope [data-tf="0.0.w"]', e => { const x = getComputedStyle(e); return [x.backgroundColor, x.color]; });
     assert.equal(bg, 'rgb(46, 125, 79)', 'picked frequency is green (12/1: it was white on white)'); assert.notEqual(bg, c); }

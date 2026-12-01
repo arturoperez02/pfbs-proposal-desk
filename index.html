@@ -4251,12 +4251,15 @@ const JN_AREAS = [
   ['Breakrooms & kitchens','☕',[['Clean and sanitize counters, sinks and tables','v'],['Clean microwave interiors and appliance exteriors','v'],['Empty trash and recycling','v'],['Sweep and mop floors','v'],['Restock paper towels and soap','v'],['Deep scrub counters and sinks','w'],['Clean refrigerator interiors (emptied by the client)','m']]],
   ['Elevators & stairwells','🛗',[['Clean elevator walls, glass and buttons','v'],['Vacuum or mop elevator floors','v'],['Sweep stairwells and wipe handrails','w'],['Mop stairwells','m']]],
   ['Warehouse / shop floor','📦',[['Empty trash receptacles','v'],['Sweep main walkways','w'],['Scrub floors (machine)','m']]],
-  ['Exterior entries & walkways','🌳',[['Pick up litter at entries and walkways','v'],['Empty exterior trash receptacles','v'],['Sweep entries','w']]]];
+  ['Exterior entries & walkways','🌳',[['Pick up litter at entries and walkways','v'],['Empty exterior trash receptacles','v'],['Sweep entries','w']]],
+  ['Day porter (daytime)','🧑‍🔧',[['Check and restock restrooms; spot clean fixtures and spills','v'],['Empty full trash and recycling; keep lobbies, entries and breakrooms neat','v'],['Spot clean entry glass, elevators and high-touch points','v'],['Pick up litter at entries, walkways and parking areas','v'],['Respond to property manager and tenant requests during the day','v'],['Set up and clean up conference rooms on request','v']]]];
 const jnAreaPreset = name => JN_AREAS.find(a=>a[0]===name);
 const jnIcon = name => (jnAreaPreset(name)||[,'🧹'])[1];
 const jnDefaultScope = () => ({areas:JN_AREAS.slice(0,4).map(([name,,t])=>({name, tasks:t.map(([x,f])=>({t:x,f}))}))});
 // the main janitorial line (not the porter, not the supplies line)
-const isJnMain = it => it && !it.sup && (it.service||guessService(it.description))==='Janitorial' && !/porter/i.test(String(it.description||'').split('\n')[0]);
+// porter-only line = "porter" in the title and no janitorial / night words (a "Janitorial … & Day Porter" line is the main line, Arturo 12/1)
+const isJnPorter = it => { const t=String(it?.description||'').split('\n')[0]; return /porter/i.test(t) && !/janitor|custodial|night/i.test(t.replace(/porter/ig,'')); };
+const isJnMain = it => it && !it.sup && (it.service||guessService(it.description))==='Janitorial' && !isJnPorter(it);
 // a scope from the line, or from bullets typed in its description (earlier proposals): plain lines = areas, • lines = tasks
 function jnScopeOf(it){ if(it && it.scope && Array.isArray(it.scope.areas)) return it.scope;
   const D=String(it?.description||'').split('\n').map(x=>x.trimEnd()).filter(x=>x.trim()); if(!D.some(l=>BUL.test(l))) return null;
@@ -4310,7 +4313,7 @@ function jnScopeEdit(i){ const it=draft.items[i]; if(!it) return; const ro=!canE
 document.addEventListener('click', e=>{ const b=e.target.closest('[data-jnscope]'); if(b) jnScopeEdit(+b.dataset.jnscope); });
 // Addendum 1 page(s): supplies box, then one checklist table per area (task × frequency), the day porter (optional) last
 function jnScopePages(doc, p, items, {L0, W, NAVY, logo}, label){
-  const main=items.filter(isJnMain), porter=items.filter(i=>!i.sup && /porter/i.test(jnTitle(i)) && (i.service||guessService(i.description))==='Janitorial');
+  const main=items.filter(isJnMain), porter=items.filter(i=>!i.sup && isJnPorter(i) && (i.service||guessService(i.description))==='Janitorial');
   if(!main.length && !porter.length) return;
   doc.addPage(); if(logo) doc.addImage(logo,'JPEG',51,28,142,33);
   doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...NAVY); doc.text(label,L0,82);
