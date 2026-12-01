@@ -2669,16 +2669,27 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('#gNew'); await pg.click('#gMenu [data-gnew="proposal"]'); await pg.waitForSelector('dialog.svcpick', T);
   assert.deepEqual(await pg.$$eval('dialog.svcpick [data-svc]', L => L.map(x => x.textContent.trim())), ['🪟Window cleaning', '💦Pressure washing', '☀️Solar panel cleaning', '🚪Gates & doors', '🧹Janitorial', '➕Multiple / other']);
   await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
-  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service[\s\S]*\nRestrooms \(nightly\)\n• Clean and disinfect/, 'janitorial starter scope: area headings + tasks');
+  assert.equal(await pg.$eval('[data-it="description"]', e => e.value), 'Janitorial service, 5 nights a week (Monday–Friday)', 'the line is just the title');
+  assert.match(await pg.textContent('.jnrow'), /Scope of services[\s\S]*4 areas[\s\S]*client provides/, 'scope from the library, client supplies');
+  // the scope editor: supplies by PF ($450/mo, its own line), add an area, change a task's frequency
+  await pg.click('[data-jnscope="0"]'); await pg.waitForSelector('dialog.jnscope', T);
+  await pg.click('dialog.jnscope [data-sup="pf"]'); await pg.fill('#jsSupP', '450');
+  await pg.click('dialog.jnscope [data-aadd="Elevators & stairwells"]');
+  await pg.click('dialog.jnscope [data-tf="0.0.w"]');
+  await pg.click('dialog.jnscope [data-a="ok"]'); await pg.waitForTimeout(200);
+  assert.match(await pg.textContent('.jnrow'), /5 areas[\s\S]*PF provides/);
+  assert.equal(await pg.$$eval('[data-it="description"]', L => L[1].value), 'Janitorial supplies: paper products, trash liners and hand soap', 'supplies line added');
+  assert.equal(await pg.$$eval('[data-it="amount"]', L => L[1].value), '450');
+  await pg.fill('[data-it="amount"] >> nth=0', '10000'); await pg.dispatchEvent('[data-it="amount"] >> nth=0', 'change');
   assert.equal(await pg.$eval('[data-it="frequency"]', e => e.value), 'Monthly');
   await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
   assert.equal(await pg.$eval('#estSheet', e => e.value), 'JN', 'janitorial bid sheet');
   await pg.click('#estClose');
   // day porter: its own optional line with duties, priced by the hour on the janitorial sheet
-  await pg.click('[data-porter]'); await pg.waitForSelector('[data-est="1"]', T);
-  assert.match(await pg.$eval('[data-i="1"] [data-it="description"], [data-it="description"] >> nth=1', e => e.value).catch(async () => (await pg.$$eval('[data-it="description"]', L => L[1].value))), /^Day porter service, 8 hours[\s\S]*• Check and restock restrooms/);
+  await pg.click('[data-porter]'); await pg.waitForSelector('[data-est="2"]', T);
+  assert.match(await pg.$$eval('[data-it="description"]', L => L[2].value), /^Day porter service, 8 hours[\s\S]*• Check and restock restrooms/);
   assert.equal(await pg.$('[data-porter]'), null, 'one porter line');
-  await pg.click('[data-est="1"]'); await pg.waitForSelector('#jnHint', T);
+  await pg.click('[data-est="2"]'); await pg.waitForSelector('#jnHint', T);
   assert.match(await pg.textContent('#jnHint'), /Day porter: 173\.3[0-9]* hours a month/);
   await pg.click('#jnPRate'); await pg.waitForTimeout(150); await pg.click('#estUse'); await pg.waitForTimeout(300);
   // the PDF: bold title, readable task list, janitorial clarifications only (no window ones) and the janitorial term
@@ -2692,7 +2703,10 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Scope of services: see Addendum 1/);
   assert.match(txt, /Added areas or more frequent service/); assert.ok(!/hard water deposits/.test(txt), 'no window clarifications on a janitorial-only proposal');
   assert.match(txt, /runs for one \(1\) year/, '{term} filled'); assert.match(txt, /laws of the State of California/); assert.ok(!/TERMS AND CONDITIONS/.test(txt), 'the agreement replaces the general terms');
-  assert.match(txt, /CONTRACTOR: PF BUILDING SERVICES/); assert.match(txt, /OPTIONAL ADD-ONS/); assert.match(txt, /DAY PORTER SERVICE, 8 HOURS A DAY, MONDAY–FRIDAY \(OPTIONAL\)[\s\S]*Check and restock restrooms/, 'porter duties in Addendum 1, marked optional'); assert.match(txt, /ADDENDUM 1 — SCOPE OF SERVICES[\s\S]*Restrooms \(nightly\)[\s\S]*Clean and disinfect toilets/, 'scope as Addendum 1, normal case');
+  assert.match(txt, /MONTHLY PRICE[\s\S]*ANNUAL PRICE \(12 MONTHS\)[\s\S]*\$10,450\.00[\s\S]*\$125,400\.00/, 'monthly + annual on page 1');
+  assert.match(txt, /SUPPLIES:[\s\S]*PF Building Services provides cleaning chemicals, equipment, paper products/); assert.match(txt, /\[ X \] by Contractor/, 'agreement box ticked');
+  assert.match(txt, /ADDENDUM 1 — JANITORIAL SCOPE OF SERVICES[\s\S]*SUPPLIES[\s\S]*\(\$450\.00 per month/); assert.match(txt, /RESTROOMS[\s\S]*Each visit[\s\S]*Clean and disinfect toilets/); assert.match(txt, /ELEVATORS & STAIRWELLS/);
+  assert.match(txt, /CONTRACTOR: PF BUILDING SERVICES/); assert.match(txt, /OPTIONAL ADD-ONS/); assert.match(txt, /DAY PORTER SERVICE, 8 HOURS A DAY, MONDAY–FRIDAY \(OPTIONAL\)[\s\S]*Check and restock restrooms/, 'porter duties in Addendum 1, marked optional');
   await pg.close();
   // a window proposal starts as before, with no janitorial term
   const p2 = await b.newPage({ viewport: { width: 1300, height: 900 } }); p2.on('pageerror', e => errs.push('t92b ' + e.message));
