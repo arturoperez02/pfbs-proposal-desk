@@ -2674,6 +2674,13 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
   assert.equal(await pg.$eval('#estSheet', e => e.value), 'JN', 'janitorial bid sheet');
   await pg.click('#estClose');
+  // day porter: its own optional line with duties, priced by the hour on the janitorial sheet
+  await pg.click('[data-porter]'); await pg.waitForSelector('[data-est="1"]', T);
+  assert.match(await pg.$eval('[data-i="1"] [data-it="description"], [data-it="description"] >> nth=1', e => e.value).catch(async () => (await pg.$$eval('[data-it="description"]', L => L[1].value))), /^Day porter service, 8 hours[\s\S]*• Check and restock restrooms/);
+  assert.equal(await pg.$('[data-porter]'), null, 'one porter line');
+  await pg.click('[data-est="1"]'); await pg.waitForSelector('#jnHint', T);
+  assert.match(await pg.textContent('#jnHint'), /Day porter: 173\.3[0-9]* hours a month/);
+  await pg.click('#jnPRate'); await pg.waitForTimeout(150); await pg.click('#estUse'); await pg.waitForTimeout(300);
   // the PDF: bold title, readable task list, janitorial clarifications only (no window ones) and the janitorial term
   await pg.fill('#f-client', 'Clean Co'); await pg.dispatchEvent('#f-client', 'change');
   await pg.evaluate(() => { window.__txt = []; const J = window.jspdf.jsPDF; const W = function (...a) { const d = new J(...a), t = d.text.bind(d); d.text = (x, ...r) => { window.__txt.push([].concat(x).join('\n')); return t(x, ...r); }; return d; }; Object.assign(W, J); W.API = J.API; window.jspdf.jsPDF = W; });
@@ -2685,7 +2692,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Scope of services: see Addendum 1/);
   assert.match(txt, /Added areas or more frequent service/); assert.ok(!/hard water deposits/.test(txt), 'no window clarifications on a janitorial-only proposal');
   assert.match(txt, /runs for one \(1\) year/, '{term} filled'); assert.match(txt, /laws of the State of California/); assert.ok(!/TERMS AND CONDITIONS/.test(txt), 'the agreement replaces the general terms');
-  assert.match(txt, /CONTRACTOR: PF BUILDING SERVICES/); assert.match(txt, /ADDENDUM 1 — SCOPE OF SERVICES[\s\S]*Restrooms \(nightly\)[\s\S]*Clean and disinfect toilets/, 'scope as Addendum 1, normal case');
+  assert.match(txt, /CONTRACTOR: PF BUILDING SERVICES/); assert.match(txt, /OPTIONAL ADD-ONS/); assert.match(txt, /DAY PORTER SERVICE, 8 HOURS A DAY, MONDAY–FRIDAY \(OPTIONAL\)[\s\S]*Check and restock restrooms/, 'porter duties in Addendum 1, marked optional'); assert.match(txt, /ADDENDUM 1 — SCOPE OF SERVICES[\s\S]*Restrooms \(nightly\)[\s\S]*Clean and disinfect toilets/, 'scope as Addendum 1, normal case');
   await pg.close();
   // a window proposal starts as before, with no janitorial term
   const p2 = await b.newPage({ viewport: { width: 1300, height: 900 } }); p2.on('pageerror', e => errs.push('t92b ' + e.message));
