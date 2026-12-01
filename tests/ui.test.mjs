@@ -145,7 +145,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('#clSave'); await pg.waitForTimeout(500);
   assert.equal(await pg.evaluate(() => DBX.clients.find(c => c.name === 'Demo Realty').billing_email), 'ap@demo.example');
   assert.ok(await pg.evaluate(() => DBX.properties.some(p => p.name === 'Demo Annex')), 'property added');
-  await pg.click('#clProp', T); await pg.waitForTimeout(400);
+  await pg.click('#clProp', T); await pg.click('dialog.svcpick [data-svc=""]', T); await pg.waitForTimeout(400);
   assert.equal(await pg.$eval('#f-client', e => e.value), 'Demo Realty');
   assert.equal(await pg.$eval('#f-contactEmail', e => e.value), 'pat@demo.example'); assert.equal(await pg.$eval('#f-billingEmail', e => e.value), 'ap@demo.example');
   assert.equal(await pg.$eval('#f-poRequired', e => e.value), 'true');
@@ -2263,7 +2263,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(await pg.textContent('.clhead h2'), /CP Demo Owner, LLC/, 'opened the existing client instead');
   assert.equal(await pg.evaluate(() => DBX.clients.filter(c => /CP Demo Owner/.test(c.name)).length), 1, 'no third copy');
   // a new proposal naming a new client at that building (another suite): warning in the drawer, one click uses the existing client
-  await pg.click('#clProp'); await pg.waitForSelector('#f-client', T);
+  await pg.click('#clProp'); await pg.click('dialog.svcpick [data-svc=""]', T); await pg.waitForSelector('#f-client', T);
   const typeIn = async (sel, v) => { await pg.fill(sel, v); await pg.$eval(sel, e => e.dispatchEvent(new Event('change', { bubbles: true }))); await pg.waitForTimeout(150); };
   await typeIn('#f-client', 'Mission Demo Owner'); await typeIn('#f-siteAddress', '101 Demo St, Suite 9\nSan Francisco, CA');
   await pg.waitForSelector('#likeWarn', T); assert.match(await pg.textContent('#likeWarn'), /looks like[\s\S]*same building/);
@@ -2692,6 +2692,21 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.equal(await p2.$eval('[data-it="description"]', e => e.value), 'Exterior window cleaning');
   assert.equal(await p2.$eval('[data-it="frequency"]', e => e.value), '');
   await p2.close();
+}
+
+// 93. Arturo 12/1: the client page's + Proposal asks the service too, and keeps the client filled in
+{
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t93 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(() => { sessionStorage.clear(); window.MOCK_CLIENTS = [{ id: 'c93', name: 'Square Co', active: true, aliases: [], kind: 'Business' }]; });
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="clients"]'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => [...document.querySelectorAll('#clientsBody [data-cl], #clientsBody tr')].find(x => /Square Co/.test(x.textContent))?.click()); await pg.waitForSelector('#clProp', T);
+  await pg.click('#clProp'); await pg.waitForSelector('dialog.svcpick', T);
+  await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
+  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service/);
+  assert.equal(await pg.$eval('#f-client', e => e.value), 'Square Co');
+  await pg.close();
 }
 
 await b.close(); srv.close();
