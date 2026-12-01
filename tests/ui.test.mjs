@@ -152,7 +152,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.fill('#f-property', 'Demo Annex'); await pg.dispatchEvent('#f-property', 'change'); await pg.waitForTimeout(200);
   assert.equal(await pg.$eval('#f-siteAddress', e => e.value), '300 Demo Way\nOakland, CA', 'property fills the site address');
   await pg.click('#cancelD'); await pg.waitForTimeout(300);
-  await pg.click('#tabs [data-tab="pipeline"]', T); await pg.waitForTimeout(300); await pg.click('#newBtn', T); await pg.waitForTimeout(400);
+  await pg.click('#tabs [data-tab="pipeline"]', T); await pg.waitForTimeout(300); await pg.click('#newBtn', T); await pg.click('dialog.svcpick [data-svc=""]', T); await pg.waitForTimeout(400);
   await pg.fill('#f-client', 'Brand New Co'); await pg.dispatchEvent('#f-client', 'change');
   await pg.fill('#f-property', '55 New St'); await pg.fill('#f-siteAddress', '55 New Street\nSan Jose, CA'); await pg.fill('#f-contactName', 'Nia New'); await pg.fill('#f-contactEmail', 'nia@new.example');
   for (const k of ['property', 'siteAddress', 'contactName', 'contactEmail']) await pg.dispatchEvent('#f-' + k, 'change');
@@ -222,7 +222,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   const en = await pg.$eval('#cmBody', e => e.value);
   assert.ok(/^Wednesday, November 4, 2026 – Friday, November 6, 2026/m.test(en) && /Project dates: Wednesday, November 4, 2026 – Tuesday, November 17, 2026 \(weekdays only\)/.test(en) && !/Equipment:/.test(en) && /Check in at security/.test(en) && /Scope of work: Swing stage glass/.test(en), 'weekday job, notes and scope in the email (no equipment: the warehouse packs it)');
   await pg.locator('dialog.ask').last().locator('[data-a="x"]').click(); await pg.locator('dialog.ask').last().locator('[data-a="x"]').click();
-  await pg.click('#schToday'); for (let i = 0; i < 24; i++) { if ((await pg.$eval('#schedBody b', e => e.textContent)).startsWith('November 2026')) break; await pg.click('#schNext'); await pg.waitForTimeout(80); }
+  await pg.click('#schToday'); for (let i = 0; i < 24; i++) { const h = await pg.$eval('#schedBody b', e => e.textContent); if (h.startsWith('November 2026')) break; await pg.click(new Date(h.split(' ').slice(0, 2).join(' 1, ')) > new Date(2026, 10, 1) ? '#schPrev' : '#schNext'); await pg.waitForTimeout(80); }   // either way: the test date can be after November 2026
   assert.equal(await pg.$$eval('[data-day="2026-11-07"] .vchip', c => c.filter(x => /Demo Plaza/.test(x.textContent)).length), 0, 'not on Saturday');
   assert.equal(await pg.$$eval('[data-day="2026-11-09"] .vchip', c => c.filter(x => /Demo Plaza/.test(x.textContent)).length), 1, 'back on Monday');
   await pg.screenshot({ path: path.join(B, 'schedule.png') });
@@ -641,7 +641,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.ok(Number(await pg.$eval('.jpmat [data-lf="price"]', e => e.value)) > 0, 'material priced at cost + markup');
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(200);
   // proposal line: description from the book fills the empty amount
-  await pg.click('#tabs [data-tab="pipeline"]'); await pg.click('#newBtn'); await pg.waitForSelector('[data-it="description"]', T);
+  await pg.click('#tabs [data-tab="pipeline"]'); await pg.click('#newBtn'); await pg.click('dialog.svcpick [data-svc=""]', T); await pg.waitForSelector('[data-it="description"]', T);
   await pg.fill('[data-it="amount"]', ''); await pg.fill('[data-it="description"]', 'Gutter cleaning'); await pg.dispatchEvent('[data-it="description"]', 'change');
   assert.equal(await pg.$eval('[data-it="amount"]', e => e.value), '450', 'proposal line priced from the book');
   await pg.close();
@@ -2658,6 +2658,40 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   const it = await pg.evaluate(() => DBX.proposals.find(p => p.num === 'PFBS-1391').items[0]);
   assert.equal(it.frequency, 'Monthly', 'janitorial line is monthly'); assert.ok(it.amount > 0 && it.estimate.sheet === 'JN');
   await pg.close();
+}
+
+// 92. Arturo 12/1: + New → Proposal asks the service; Janitorial starts with its area scope, Monthly and the janitorial sheet; the PDF gets janitorial clarifications + term only
+{
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 }, acceptDownloads: true }); pg.on('pageerror', e => errs.push('t92 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(() => { sessionStorage.clear(); });
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#gNew'); await pg.click('#gMenu [data-gnew="proposal"]'); await pg.waitForSelector('dialog.svcpick', T);
+  assert.deepEqual(await pg.$$eval('dialog.svcpick [data-svc]', L => L.map(x => x.textContent.trim())), ['🪟Window cleaning', '💦Pressure washing', '☀️Solar panel cleaning', '🚪Gates & doors', '🧹Janitorial', '➕Multiple / other']);
+  await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
+  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service[\s\S]*• Restrooms:/, 'janitorial starter scope');
+  assert.equal(await pg.$eval('[data-it="frequency"]', e => e.value), 'Monthly');
+  await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
+  assert.equal(await pg.$eval('#estSheet', e => e.value), 'JN', 'janitorial bid sheet');
+  await pg.click('#estClose');
+  // the PDF: bold title, readable task list, janitorial clarifications only (no window ones) and the janitorial term
+  await pg.fill('#f-client', 'Clean Co'); await pg.dispatchEvent('#f-client', 'change');
+  await pg.evaluate(() => { window.__txt = []; const J = window.jspdf.jsPDF; const W = function (...a) { const d = new J(...a), t = d.text.bind(d); d.text = (x, ...r) => { window.__txt.push([].concat(x).join('\n')); return t(x, ...r); }; return d; }; Object.assign(W, J); W.API = J.API; window.jspdf.jsPDF = W; });
+  await pg.click('#saveD'); await pg.waitForTimeout(1200);
+  await pg.click('#pdfD');
+  await pg.waitForSelector('dialog.pdfprev', T);
+  const txt = await pg.evaluate(() => window.__txt.join('\n'));
+  assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Restrooms: clean and disinfect/, 'task list keeps normal case');
+  assert.match(txt, /Added areas or more frequent service/); assert.ok(!/hard water deposits/.test(txt), 'no window clarifications on a janitorial-only proposal');
+  assert.match(txt, /Janitorial Service Term/); assert.match(txt, /month to month/);
+  await pg.close();
+  // a window proposal starts as before, with no janitorial term
+  const p2 = await b.newPage({ viewport: { width: 1300, height: 900 } }); p2.on('pageerror', e => errs.push('t92b ' + e.message));
+  await p2.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort()); await p2.goto(BASE); await p2.waitForTimeout(900);
+  await p2.click('#tabs [data-tab="pipeline"]'); await p2.click('#newBtn'); await p2.click('dialog.svcpick [data-svc="Window Cleaning"]'); await p2.waitForSelector('[data-it="description"]', T);
+  assert.equal(await p2.$eval('[data-it="description"]', e => e.value), 'Exterior window cleaning');
+  assert.equal(await p2.$eval('[data-it="frequency"]', e => e.value), '');
+  await p2.close();
 }
 
 await b.close(); srv.close();

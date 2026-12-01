@@ -289,6 +289,7 @@ input.qa{width:78px;padding:6px 8px} input.qa.qd{width:132px} table.qatable td{v
 .lockline{font-size:13px;background:var(--neutral-bg);border-radius:6px;padding:8px 10px;margin-bottom:8px}.lockline.owner{background:var(--warn-bg)}
 .actadd{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.actadd select{width:auto}.actadd input{flex:1 1 200px}
 .actlist{display:grid;gap:4px;font-size:13px;max-height:280px;overflow:auto}.actlist .when{color:var(--muted);font-variant-numeric:tabular-nums}.actlist .who{font-weight:600}.actlist .bad{color:var(--bad)}
+.svcgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}.svcbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:600;cursor:pointer}.svcbtn span{font-size:30px;line-height:1}.svcbtn:hover,.svcbtn:focus{border-color:var(--navy2);background:#eef3ff}@media(max-width:600px){.svcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .jnbox .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}@media(max-width:700px){.jnbox .grid3{grid-template-columns:1fr}}
 .estwrap.ro #jnRate,.estwrap.ro #estUse,.estwrap.ro #estSave,.estwrap.ro #estTarget,.estwrap.ro #calcApply,.estwrap.ro #calcAdd,.estwrap.ro #rentApply,.estwrap.ro #fuelApply,.estwrap.ro [data-eadd],.estwrap.ro [data-erm]{display:none}
 .toast[popover]{top:auto;right:auto;margin:0;border:0;overflow:visible;max-width:92vw} .toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:30;font-weight:600}
@@ -534,6 +535,27 @@ function countedItems(p){
   return items.filter(i=> i.type==='Add-on' ? !!i.accepted : (!i.group || pick.includes(i.group)));
 }
 const GD_CLAR = [['Gates & Doors', 'Gate & Door Hardware: Pricing reflects direct replacement of the specified components listed; unforeseen frame damage, corrosion, or non-standard mounting conditions discovered during removal may require a change order.'], ['Gates & Doors', 'Client/building management is responsible for providing safe, unobstructed access to the door/gate location, including any lift, ladder staging area, or door lockout needed during installation.']];
+// Arturo 12/1: + New → Proposal asks the service first; the proposal fills from that service's starter (Settings → Proposal starters)
+const SVC_PICK = [['Window Cleaning','🪟','Window cleaning'],['Pressure Wash','💦','Pressure washing'],['Solar Panel Cleaning','☀️','Solar panel cleaning'],['Gates & Doors','🚪','Gates & doors'],['Janitorial','🧹','Janitorial'],['','➕','Multiple / other']];
+const STARTER_DEF = {
+  'Window Cleaning':'Exterior window cleaning',
+  'Pressure Wash':'Pressure washing',
+  'Solar Panel Cleaning':'Solar panel cleaning',
+  'Gates & Doors':'',
+  'Janitorial':['Janitorial service, 5 nights a week (Monday–Friday)',
+    '• Offices & common areas: empty trash and recycling, dust and wipe desks and surfaces, vacuum carpets, sweep and mop hard floors',
+    '• Restrooms: clean and disinfect toilets, urinals, sinks and counters; clean mirrors; restock paper and soap; mop floors',
+    '• Breakrooms / kitchens: wipe counters, tables and appliance exteriors; clean sinks; empty trash; mop floors',
+    '• Entries & lobbies: spot-clean entry glass, wipe high-touch points, vacuum mats',
+    '• Monthly: dust high and low areas, wipe baseboards and vents'].join('\n') };
+const jnTerm = () => Array.isArray(S.jnTerm) ? S.jnTerm : JN_TERM_DEF;
+const starterOf = svc => { const v=(S.starters||{})[svc]; return v!=null ? v : (STARTER_DEF[svc]||''); };
+const JN_CLAR = [['Janitorial','Pricing is based on the square footage, areas and frequency listed above. Added areas or more frequent service are quoted separately.'],
+  ['Janitorial','Cleaning chemicals, equipment and trash liners are included. Restroom paper products and hand soap are included only when listed in the scope above.'],
+  ['Janitorial','Not included unless listed above: carpet extraction, floor stripping and waxing, window cleaning, kitchen equipment, and biohazard cleanup.'],
+  ['Janitorial','Client provides building access (keys, access cards, alarm codes) and a secure place on site to store supplies and equipment.'],
+  ['Janitorial','The holiday schedule is agreed with the client in advance.']];
+const JN_TERM_DEF = ['Janitorial Service Term','Janitorial service is billed monthly and continues month to month. Either party may cancel with thirty (30) days\' written notice.'];
 const SVC_WORDS = [['Solar Panel Cleaning',/solar|panel/i],['Pressure Wash',/pressure|power wash|steam/i],['Janitorial',/janitor|custodial|porter/i],['Gutter Cleaning',/gutter/i],['Graffiti Removal',/graffiti/i],['Gates & Doors',/\bgates?\b|\bdoors?\b|closer|electric strike|\bstrikes?\b|roll-?up|garage|panic (bar|device)|exit device|hinge|mag ?lock|card reader/i],['Lights - Decor',/\blights?\b|lighting|decor/i],['Window Cleaning',/window|glass|screen|fa[cç]ade|skylight/i]];
 // Arturo 11/10 (PFBS-0869): "Window Washing of Lobby, entry/exit doors" printed the Gates & Doors clarifications.
 // Plain "door(s)" / "gate(s)" on a line that mentions windows is window cleaning; door hardware words still mean G&D.
@@ -771,6 +793,8 @@ async function openDrawer(id, opts={}){
   PR=null; isNew=!id; newLead=!!opts.lead; orig = id ? P.find(p=>p.num===id) : null;
   draft = orig ? structuredClone(orig) : newLead ? {num:'', dateSent:null, sentBy: role()==='Estimator'?me.name:'', bdRep: role()==='BD Rep'?me.name:'', leadSource: role()==='BD Rep'?'BD rep':'', status:'Lead', items:[]} : {num:'', dateSent:iso(today()), sentBy: me.name, status:'Estimating', items:[{type:'Service',service:'',qty:1,frequency:'',amount:'',description:'',note:''}]};
   if(orig && OFF.get()[orig.num]) draft=fromRow({...toRow(orig), ...OFF.get()[orig.num].diff});   // changes made offline, not saved yet
+  if(!orig && !newLead && opts.svc){ const it=draft.items[0]; it.description=starterOf(opts.svc); it.service=opts.svc; draft.service=opts.svc;
+    if(opts.svc==='Janitorial'){ const m=(S.frequencies||[]).find(f=>f[0]==='Monthly') || (S.frequencies||[]).find(f=>/month/i.test(f[0])); if(m){ it.frequency=m[0]; draft.frequency=m[0]; } } }
   hist=[]; fillClientBlanks(); drawDrawer();
   $('#scrim').hidden=false; $('#drawer').hidden=false; $('#closeD')?.focus();
   if(id && outcome(draft)==='Won' && isManager()) loadInvoices(id);
@@ -1690,9 +1714,15 @@ function newItems(){ const r=role(), mgr=isManager(), L=[];
   if(canLead()) L.push(['lead','Lead','someone asking for a quote']);
   if(canCreate() || canLead()) L.push(['walk','Site walk sheet','blank, to print and take on a walk']);
   return L; }
+function pickService(){ return new Promise(res=>{ const d=document.createElement('dialog'); d.className='ask svcpick';
+  d.innerHTML=`<h3>What service is this proposal for?</h3><div class="svcgrid">${SVC_PICK.map(([k,ic,l])=>`<button type="button" class="svcbtn" data-svc="${esc(k)}"><span>${ic}</span>${esc(l)}</button>`).join('')}</div><div class="toolbar"><span style="flex:1"></span><button type="button" class="btn ghost" data-a="x">Cancel</button></div>`;
+  document.body.appendChild(d); const done=v=>{ d.close(); d.remove(); res(v); };
+  d.addEventListener('click', e=>{ const b=e.target.closest('[data-svc]'); if(b) return done(b.dataset.svc); if(e.target.closest('[data-a="x"]')) done(null); });
+  d.addEventListener('cancel', e=>{ e.preventDefault(); done(null); }); d.showModal(); }); }
+async function newProposal(){ const svc=await pickService(); if(svc==null) return; await openDrawer(null, {svc}); }
 async function newThing(k){
   $('#gMenu').hidden=true; $('#gNew').setAttribute('aria-expanded','false');
-  if(k==='proposal') return openDrawer(null);
+  if(k==='proposal') return newProposal();
   if(k==='lead') return openDrawer(null,{lead:true});
   if(k==='walk') return siteWalkSheet(null);
   if(k==='job' || k==='recurring') return newJobPage(k==='recurring');
@@ -2707,7 +2737,7 @@ $('#rows').addEventListener('keydown', e=>{ if(e.key==='Enter'){ const r=e.targe
 $('#chips').addEventListener('click', e=>{ const b=e.target.closest('[data-f]'); if(b){ filter=b.dataset.f; renderPipeline(); } });
 $('#q').addEventListener('input', e=>{ query=e.target.value; renderPipeline(); });
 $('#byEst').addEventListener('change', e=>{ byEst=e.target.value; renderPipeline(); });
-$('#newBtn').addEventListener('click', ()=>openDrawer(null));
+$('#newBtn').addEventListener('click', ()=>newProposal());
 $('#leadBtn').addEventListener('click', ()=>openDrawer(null,{lead:true}));
 
 
@@ -4187,7 +4217,13 @@ async function makePdf(p, o={}){
     if(title){ doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(0); doc.text(title,L0,y); y+=8; }
     const body=[];
     for(const it of rows){
-      doc.setFont('helvetica','bold'); doc.setFontSize(10.5); const desc=pdfBullets(doc, (it.description||it.service||'').toUpperCase(), W-226);
+      doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+      if((it.service||guessService(it.description))==='Janitorial' && String(it.description||'').split('\n').some(l=>BUL.test(l))){   // janitorial: bold title, the area / task list readable below it (Arturo 12/1)
+        const D=String(it.description).split('\n'), k=D.findIndex(l=>BUL.test(l)), head=D.slice(0,k).join('\n').trim()||'JANITORIAL SERVICE';
+        doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const sc=[].concat(pdfBullets(doc, D.slice(k).join('\n'), W-226)).join('\n')+(it.note?'\n'+it.note:''); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+        body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:pdfBullets(doc, head.toUpperCase(), W-226),styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2}]);
+        body.push([{content:sc,styles:{fontStyle:'normal',fontSize:9.5}}]); continue; }
+      const desc=pdfBullets(doc, (it.description||it.service||'').toUpperCase(), W-226);
       if(it.note){ body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2}]); body.push([{content:it.note,styles:{fontStyle:'italic',fontSize:9,textColor:[70,70,70]}}]); }
       else body.push([String(num(it.qty)??1),{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',styles:{halign:'center'}},usd(it.amount)]);
     }
@@ -4204,9 +4240,9 @@ async function makePdf(p, o={}){
   }
   if(isBudgetDoc(p)){ doc.setFont('helvetica','italic'); doc.setFontSize(10.5); doc.setTextColor(60); const t=doc.splitTextToSize(`Budget pricing for ${p.budgetYear||today().getFullYear()+1}. This proposal is for budgeting purposes; final pricing and scheduling are confirmed when the work is approved.`, R0-L0); doc.text(t,L0,y); y+=t.length*13+10; doc.setTextColor(0); }
   // clarifications
-  const svcs=new Set(items.filter(i=>i.type!=='Add-on').map(i=>i.service||guessService(i.description)).concat(p.service?[p.service]:[]).filter(Boolean)), gdOnly=svcs.size>0 && [...svcs].every(v=>v==='Gates & Doors');
+  const svcs=new Set(items.filter(i=>i.type!=='Add-on').map(i=>i.service||guessService(i.description)).concat(p.service?[p.service]:[]).filter(Boolean)), gdOnly=svcs.size>0 && [...svcs].every(v=>v==='Gates & Doors'), jnOnly=svcs.size>0 && [...svcs].every(v=>v==='Janitorial');
   const clar = (p.clarifications&&p.clarifications.trim()) ? p.clarifications.split('\n').map(x=>x.replace(/^\s*\d+[.)]\s*/,'').trim()).filter(Boolean)
-    : S.clarifications.filter(([svc])=>(svc==='All' && !gdOnly) || svcs.has(svc)).map(c=>c[1]);
+    : S.clarifications.filter(([svc])=>(svc==='All' && !gdOnly && !jnOnly) || svcs.has(svc)).map(c=>c[1]);
   if(clar.length){
     if(y>680){ doc.addPage(); y=60; }
     doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('PROPOSAL CLARIFICATIONS',L0,y); y+=15;
@@ -4234,7 +4270,7 @@ async function makePdf(p, o={}){
   doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text('PF BUILDING SERVICES — TERMS AND CONDITIONS',51,74);
   y=92; const TW=510, FS=8.5, LH=10.5;
   doc.setFontSize(FS); doc.setTextColor(0);
-  for(const [h,t] of S.terms){
+  for(const [h,t] of [...S.terms, ...(svcs.has('Janitorial') && jnTerm()[1] ? [jnTerm()] : [])]){
     const lab = h ? h+': ' : ''; doc.setFont('helvetica','bold'); const lw=doc.getTextWidth(lab);
     doc.setFont('helvetica','normal'); const first=doc.splitTextToSize(t, TW-lw)[0]||''; const rest=t.slice(first.length).trim(); const more=rest?doc.splitTextToSize(rest,TW):[];
     if(y+(1+more.length)*LH>690){ doc.addPage(); y=60; }
@@ -5079,6 +5115,10 @@ function renderSettings(){
   </div>
   <div class="card listedit" style="margin-top:16px"><h3>Terms &amp; Conditions (page 2 of every PDF)</h3><textarea id="s-terms" style="min-height:260px" ${ro}>${esc(S.terms.map(t=>t.join(' | ')).join('\n'))}</textarea><div class="note">One term per line: Heading | text.</div>
     <label class="f" style="margin-top:8px">Acknowledgment text<textarea id="s-ack" rows="2" ${ro}>${esc(S.ack)}</textarea></label>
+    <div class="grid2" style="margin-top:8px"><label class="f">Janitorial term heading<input id="s-jnterm-h" value="${esc(jnTerm()[0])}" ${ro}></label><label class="f">Janitorial term <span class="note" style="margin:0;font-weight:400">added to the terms on janitorial proposals only; blank = none</span><textarea id="s-jnterm" rows="2" ${ro}>${esc(jnTerm()[1])}</textarea></label></div>
+  </div>
+  <div class="card listedit" style="margin-top:16px"><h3>Proposal starters</h3><div class="note" style="margin:0 0 8px">+ New → Proposal asks the service first, then starts the line with this text (edit it on each proposal). Bullets start with •. A janitorial proposal also starts Monthly and opens the Janitorial bid sheet.</div>
+    ${SVC_PICK.filter(x=>x[0]).map(([k,ic,l])=>`<label class="f">${ic} ${esc(l)}<textarea data-starter="${esc(k)}" rows="${k==='Janitorial'?6:1}" ${ro}>${esc(starterOf(k))}</textarea></label>`).join('')}
   </div>
   ${owner?'<div style="margin-top:16px"><button class="btn" id="saveS">Save settings</button></div>':''}
   ${canPay()?`<div class="card listedit"><h3>Backup</h3>
@@ -5135,7 +5175,7 @@ function organizeSettings(){
     ['Schedule & crew', ['Crew','Proposal numbers','Job numbers','Equipment (schedule)','Vehicles','Spanish words','Work types (schedule)']],
     ['Price book & lists', ['Price book','Job types','Frequencies','Lead sources','Lost reasons','Add-on suggestions','BD email templates']],
     ['Invoicing', ['Invoicing']],
-    ['Proposal text', ['Proposal & links','Standard clarifications','Terms & Conditions']],
+    ['Proposal text', ['Proposal & links','Standard clarifications','Terms & Conditions','Proposal starters']],
     ['Estimating', ['Margins & guardrails','Pricing defaults','Labor roles','Solar panel rates','Gates & doors tasks','Material presets']],
     ['Commission', ['Client type → BD rate','Estimator rate by margin','BD goals']],
     ['Warehouse', ['Warehouse']],
@@ -5200,7 +5240,7 @@ $('#settingsBody').addEventListener('click', async e=>{
       matMarkup:(num($('#s-mm').value)||0)/100, taxRate:(num($('#s-tax').value)||0)/100, rentMarkup:(num($('#s-rm').value)||0)/100, equipMarkup:(num($('#s-em').value)||0)/100,
       rentalTax:(num($('#s-rtax').value)||0)/100, misc:S.est.misc, rentalDelivery:num($('#s-rdel').value)||0, rentalPickup:num($('#s-rpu').value)||0, rentalProtection:num($('#s-rpp').value)||0, rentalMisc:num($('#s-rmisc').value)||0, hoursPerDay:num($('#s-hpd').value)||8, targetMargin:(num($('#s-tgt').value)||45)/100, laborCaution:(num($('#s-lc').value)||45)/100, laborMax:Math.max(num($('#s-lm').value)||55, num($('#s-lc').value)||45)/100, burden:(num($('#s-burden').value)||0)/100 };
     const data={ ...S, est, holidays:L('s-hol').map(l=>{ const [a,b]=l.split('|').map(x=>x.trim()); return [a, b||'Holiday']; }).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[0])).sort((a,b)=>a[0].localeCompare(b[0])), services:L('s-svc'), priceBook:L('s-pb').map(l=>{ const [a,b,c,d2]=l.split('|').map(x=>x.trim()); return [a, num(String(b||'').replace(/[$,]/g,''))??'', c||'', d2||'']; }).filter(r=>r[0]), leadSources:L('s-src'), lostReasons:L('s-lost'), addOns:L('s-addons'), bdTemplates:($('#s-bdt')?.value||'').split(/\n-{3,}\n/).map(b=>b.trim()).filter(Boolean).map(b=>{ const l=b.split('\n'); return [l[0].trim(), (l[1]||'').trim(), l.slice(2).join('\n').trim()]; }).filter(t=>t[0]&&t[2]),
-      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true,
+      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true, jnClarSeeded:true, jnTerm:[$('#s-jnterm-h')?.value.trim()||JN_TERM_DEF[0], $('#s-jnterm')?.value.trim()||''], starters:Object.fromEntries(SVC_PICK.filter(x=>x[0]).map(([k])=>[k, document.querySelector(`[data-starter="${k}"]`)?.value??starterOf(k)])),
       frequencies:pair('s-freq',(n,v)=>[n,Number(v)||1]), clientTypes:pair('s-ct',(n,v)=>[n,(Number(v)||0)/100]),
       goals:L('s-goals').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim()); return [a, num(b), num(String(c||'').replace(/[$,]/g,''))]; }).filter(g=>g[0]),
       estTiers:pair('s-tiers',(a,b)=>[(Number(a)||0)/100,(Number(b)||0)/100]).sort((x,y)=>x[0]-y[0]),
@@ -6382,7 +6422,7 @@ document.addEventListener('click', e=>{ const t=e.target.closest && e.target.clo
 
 // ---------- data ----------
 async function loadTeam(){ const {data}=await sb.from('team_members').select('*').order('name'); TEAM=data||[]; }
-async function loadSettings(){ const {data}=await sb.from('settings').select('data').eq('id',1).maybeSingle(); S=Object.assign(structuredClone(DEFAULTS), data?.data||{}); S.est=Object.assign(structuredClone(DEFAULTS.est), S.est||{}); if(!S.gdClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Gates & Doors')) S.clarifications=[...(S.clarifications||[]), ...GD_CLAR]; S.gdClarSeeded=true; } }
+async function loadSettings(){ const {data}=await sb.from('settings').select('data').eq('id',1).maybeSingle(); S=Object.assign(structuredClone(DEFAULTS), data?.data||{}); S.est=Object.assign(structuredClone(DEFAULTS.est), S.est||{}); if(!S.jnClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Janitorial')) S.clarifications=[...(S.clarifications||[]), ...JN_CLAR]; S.jnClarSeeded=true; } if(!S.gdClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Gates & Doors')) S.clarifications=[...(S.clarifications||[]), ...GD_CLAR]; S.gdClarSeeded=true; } }
 async function loadProposals(){
   const {data,error}=await sb.from('proposals').select('*').order('num',{ascending:false});
   if(error){ $('#asof').textContent='Could not load proposals: '+error.message; return; }
