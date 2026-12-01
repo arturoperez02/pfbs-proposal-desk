@@ -2676,6 +2676,9 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('dialog.jnscope [data-sup="pf"]'); await pg.fill('#jsSupP', '450');
   await pg.click('dialog.jnscope [data-aadd="Elevators & stairwells"]');
   await pg.click('dialog.jnscope [data-tf="0.0.w"]');
+  { const [bg, c] = await pg.$eval('dialog.jnscope [data-tf="0.0.w"]', e => { const x = getComputedStyle(e); return [x.backgroundColor, x.color]; });
+    assert.equal(bg, 'rgb(46, 125, 79)', 'picked frequency is green (12/1: it was white on white)'); assert.notEqual(bg, c); }
+  assert.ok(!/var\(--navy2\)/.test(fs.readFileSync(path.join(B, 'index.html'), 'utf8')), 'no undefined color');
   await pg.click('dialog.jnscope [data-a="ok"]'); await pg.waitForTimeout(200);
   assert.match(await pg.textContent('.jnrow'), /5 areas[\s\S]*PF provides/);
   assert.equal(await pg.$$eval('[data-it="description"]', L => L[1].value), 'Janitorial supplies: paper products, trash liners and hand soap', 'supplies line added');
