@@ -543,13 +543,52 @@ const STARTER_DEF = {
   'Solar Panel Cleaning':'Solar panel cleaning',
   'Gates & Doors':'',
   'Janitorial':['Janitorial service, 5 nights a week (Monday–Friday)',
+    'Lobbies, hallways & common areas (nightly)',
+    '• Empty all trash and recycling; replace liners as needed; take trash to the designated area',
+    '• Spot clean surfaces, entry glass and high-touch points (handles, switches, elevator buttons)',
+    '• Dust mop and damp mop hard floors; vacuum carpets and entry mats; spot clean spills',
+    '• Clean and sanitize drinking fountains',
+    'Offices & conference rooms (nightly)',
+    '• Empty trash and recycling; dust and wipe cleared desks and tables',
+    '• Vacuum high-traffic carpet; spot clean spills and stains',
+    'Restrooms (nightly)',
+    '• Clean and disinfect toilets, urinals, sinks, counters and fixtures; polish faucets and handles',
+    '• Clean mirrors and dispensers; spot clean partitions and walls',
+    '• Restock paper towels, toilet tissue and hand soap',
+    '• Sweep and mop floors with disinfectant',
+    'Breakrooms & kitchens (nightly)',
+    '• Clean and sanitize counters, sinks, tables and appliance exteriors; clean microwave interiors',
+    '• Empty trash; sweep and mop floors',
+    'Weekly',
+    '• Detail vacuum all carpeted areas; dust high-visibility surfaces',
+    '• Clean and sanitize restroom partitions; deep scrub breakroom counters and sinks',
+    'Monthly',
+    '• Detail dust high and low areas (frames, ledges, sills, baseboards) and air vents',
+    '• Buff hard floors; clean refrigerator interiors (emptied by the client)'].join('\n') };
+const OLD_JN_STARTER = ['Janitorial service, 5 nights a week (Monday–Friday)',
     '• Offices & common areas: empty trash and recycling, dust and wipe desks and surfaces, vacuum carpets, sweep and mop hard floors',
     '• Restrooms: clean and disinfect toilets, urinals, sinks and counters; clean mirrors; restock paper and soap; mop floors',
     '• Breakrooms / kitchens: wipe counters, tables and appliance exteriors; clean sinks; empty trash; mop floors',
     '• Entries & lobbies: spot-clean entry glass, wipe high-touch points, vacuum mats',
-    '• Monthly: dust high and low areas, wipe baseboards and vents'].join('\n') };
+    '• Monthly: dust high and low areas, wipe baseboards and vents'].join('\n');   // 12/1 first version: a saved copy of it means "not changed", so the new default shows
+// Arturo 12/1: janitorial-only proposals print as a PF Janitorial Service Agreement (his old Word agreement, PF style, California); Settings → Janitorial service agreement
+const JN_AGREE_DEF = [
+ ['1. Services','PF Building Services ("Contractor") will provide the janitorial services listed in Addendum 1 (Scope of Services) at the frequency listed for each task. Contractor is responsible only for the tasks and frequencies in Addendum 1. Contractor may go beyond the scope to help the Client; doing so does not change this Agreement or create an ongoing obligation, and extra work the Client asks for may be billed separately. Contractor will perform the services in a professional, workmanlike manner. This is Contractor\'s only warranty; no other warranty, express or implied, is given.'],
+ ['2. Term and Renewal','This Agreement starts on the start date below and runs for {term}. It then renews automatically for one-year terms unless either party gives written notice at least sixty (60) days before the end of the current term.'],
+ ['3. Service Issues and Cancellation','If the Client is not satisfied with the service, the Client will tell Contractor in writing, with details, and Contractor will have fifteen (15) days to correct the issue. If it is not corrected, the Client may cancel this Agreement with thirty (30) days\' written notice.'],
+ ['4. Quality Checks','A PF Building Services supervisor inspects the property on a regular schedule. Issues reported within 24 hours are corrected on the next scheduled service at no charge.'],
+ ['5. Equipment, Chemicals and Supplies','Contractor provides all equipment and cleaning chemicals. The Client provides a reasonable, secure storage space on site that only Contractor can access. Consumables (trash liners, toilet tissue, paper towels, hand soap and other restroom supplies) are provided:   [   ] by the Client     [   ] by Contractor, billed in addition to the monthly price.'],
+ ['6. Access and Security','The Client provides the keys, access cards and alarm codes Contractor needs. Contractor\'s staff will secure every entrance they use and report any safety or security concern to the Client.'],
+ ['7. Insurance','Contractor carries general liability and workers\' compensation insurance and will provide a certificate of insurance on request.'],
+ ['8. Indemnification','Each party will defend, indemnify and hold harmless the other party, its owners, employees and agents from claims for property damage, personal injury or death to the extent caused by its own acts or omissions or those of its employees or agents, including reasonable attorneys\' fees and costs. Contractor is not required to indemnify the Client for claims by Contractor\'s employees that are covered by workers\' compensation.'],
+ ['9. Hiring Contractor\'s Employees','Contractor invests in background checks, training and safety for its staff. While this Agreement is in effect, the Client will not hire Contractor\'s employees, or direct them to a competitor, without Contractor\'s written consent. If it does, the Client will pay Contractor $750 per employee as liquidated damages.'],
+ ['10. Compensation and Invoicing','The monthly price on page 1 is the same every month, regardless of the number of days in the month. Invoices are issued on the 1st of each month for that month\'s service and are due within thirty (30) days. If an invoice is more than thirty (30) days past due, Contractor may suspend or cancel service after written notice and pursue any other remedy available.'],
+ ['11. Changes and Waivers','This Agreement can only be changed in writing, signed by both parties. Not enforcing a term at one time does not waive it later; any waiver must be in writing and signed by the party giving it.'],
+ ['12. Governing Law and Disputes','This Agreement is governed by the laws of the State of California. Any dispute will be brought in the state courts of Alameda County, California. The prevailing party in any dispute is entitled to its reasonable attorneys\' fees and costs.'],
+ ['13. Entire Agreement','This Agreement, with page 1 and Addendum 1, is the entire agreement between the parties about these services and replaces all earlier written or verbal communications about them.']];
+const jnAgree = () => Array.isArray(S.jnAgree) && S.jnAgree.length ? S.jnAgree : JN_AGREE_DEF;
 const jnTerm = () => Array.isArray(S.jnTerm) ? S.jnTerm : JN_TERM_DEF;
-const starterOf = svc => { const v=(S.starters||{})[svc]; return v!=null ? v : (STARTER_DEF[svc]||''); };
+const starterOf = svc => { let v=(S.starters||{})[svc]; if(svc==='Janitorial' && v===OLD_JN_STARTER) v=null; return v!=null ? v : (STARTER_DEF[svc]||''); };
 const JN_CLAR = [['Janitorial','Pricing is based on the square footage, areas and frequency listed above. Added areas or more frequent service are quoted separately.'],
   ['Janitorial','Cleaning chemicals, equipment and trash liners are included. Restroom paper products and hand soap are included only when listed in the scope above.'],
   ['Janitorial','Not included unless listed above: carpet extraction, floor stripping and waxing, window cleaning, kitchen equipment, and biohazard cleanup.'],
@@ -4184,17 +4223,46 @@ async function deliverPdf(doc, name, p, what, o={}){
     await spUpload(doc.output('blob'), spName, folder); toast(`${what} downloaded and saved to the client folder`); note(`${what} saved to SharePoint: ${spName}`); }
   catch(e){ toast(`${what} downloaded. Didn't save to SharePoint: ${e.message}`); note(`${what} didn't save to SharePoint (${e.message}). 📁 Save to client folder tries again.`); }
 }
+// Janitorial Service Agreement pages: the terms (Settings, {term} filled), signatures, then Addendum 1 built from each janitorial line
+function jnAgreementPages(doc, p, items, {L0, W, NAVY, logo}){
+  const top=()=>{ doc.addPage(); if(logo) doc.addImage(logo,'JPEG',51,28,142,33); return 92; };
+  let y=top(); doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text('JANITORIAL SERVICE AGREEMENT — TERMS',L0,74); doc.setTextColor(0);
+  const mo=num(p.termMonths)||12, term=mo%12===0 ? (mo===12?'one (1) year':`${mo/12} years`) : `${mo} months`;
+  for(const [h,t0] of jnAgree()){ const t=String(t0||'').replace(/\{term\}/g, term);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.5); const hl=doc.splitTextToSize(h||'',W); doc.setFont('helvetica','normal'); doc.setFontSize(9); const tl=doc.splitTextToSize(t,W);
+    if(y+(hl.length+tl.length)*11+8>730){ y=top(); }
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY); if(h){ doc.text(hl,L0,y); y+=hl.length*11.5; } doc.setTextColor(0);
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.text(tl,L0,y); y+=tl.length*11+7; }
+  // signatures, two columns
+  if(y>560) y=top(); y+=10; const X2=L0+W/2+10, line=(x,lab)=>{ doc.text(`${lab}  ______________________________`,x,y); };
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('CLIENT',L0,y); doc.text('CONTRACTOR: PF BUILDING SERVICES',X2,y); doc.setTextColor(0); y+=22;
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  for(const lab of ['Company:','Print name:','Signature:','Title:','Date:']){ line(L0,lab); if(lab!=='Company:') line(X2,lab); y+=24; }
+  doc.setFont('helvetica','bold'); doc.text('Service start date:  ____________________',L0,y); y+=10;
+  // Addendum 1
+  const J=items.filter(i=>i.type!=='Add-on' && (i.service||guessService(i.description))==='Janitorial');
+  if(y<470){ y+=40; doc.setDrawColor(190); doc.setLineWidth(0.7); doc.line(L0,y-22,L0+W,y-22); } else { y=top(); y-=18; }   // room left under the signatures: the addendum starts there
+  doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text('ADDENDUM 1 — SCOPE OF SERVICES',L0,y); doc.setTextColor(0); y+=18;
+  for(const it of J){ const D=String(it.description||'').split('\n').map(x=>x.trimEnd()).filter(x=>x.trim());
+    if(J.length>1 || p.property){ doc.setFont('helvetica','italic'); doc.setFontSize(9.5); doc.setTextColor(60); doc.text(doc.splitTextToSize([p.property, J.length>1?'':null].filter(Boolean).join(' · ')||'',W),L0,y); doc.setTextColor(0); if(p.property) y+=14; }
+    D.forEach((ln,i)=>{ const bul=BUL.test(ln), txt=ln.replace(BUL,'').trim();
+      if(i===0 && !bul){ doc.setFont('helvetica','bold'); doc.setFontSize(10.5); const t=doc.splitTextToSize(txt.toUpperCase(),W); if(y+t.length*13>740) y=top(); doc.text(t,L0,y); y+=t.length*13+6; return; }
+      if(bul){ doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const t=doc.splitTextToSize(txt,W-14); if(y+t.length*11.5>745) y=top(); doc.text('•',L0+2,y); doc.text(t,L0+14,y); y+=t.length*11.5+2; }
+      else { doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); if(y+30>745) y=top(); y+=6; doc.text(doc.splitTextToSize(txt,W),L0,y); y+=14; doc.setTextColor(0); } });
+    y+=14; }
+}
 async function makePdf(p, o={}){
   if(!window.jspdf){ toast('PDF tools did not load. Check your connection and reload.'); return; }
   const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'pt',format:'letter'}), NAVY=[31,42,92], L0=56, R0=566, W=R0-L0, logo=await logoData();
   const items=(p.items||[]).length ? p.items : (num(p.amount)!=null ? [{type:'Service',qty:1,description:p.service||'Services',frequency:p.frequency||'',amount:p.amount}] : []);
+  const jnDoc = !isBudgetDoc(p) && items.some(i=>i.type!=='Add-on') && items.filter(i=>i.type!=='Add-on').every(i=>(i.service||guessService(i.description))==='Janitorial');   // the PF Janitorial Service Agreement (Arturo 12/1)
   doc.setTextColor(0);
   // header
   if(logo) doc.addImage(logo,'JPEG',51,41,142,33);
   doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.text('PF Building Services',51,104);
   doc.setFont('helvetica','normal'); doc.setFontSize(9);
   ['7172 Calais Pl  |  Newark, CA 94560','(510) 359-5181  |  info@pfbuildingservices.com','License #114036'].forEach((t,i)=>doc.text(t,51,120+i*13));
-  doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.setTextColor(...NAVY); doc.text(isBudgetDoc(p)?'BUDGET PROPOSAL':'PROPOSAL CONTRACT',R0,66,{align:'right'});
+  doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.setTextColor(...NAVY); doc.text(isBudgetDoc(p)?'BUDGET PROPOSAL':jnDoc?'JANITORIAL SERVICE AGREEMENT':'PROPOSAL CONTRACT',R0,66,{align:'right'});
   doc.setFontSize(10); doc.setTextColor(0);
   [`Proposal # ${p.num}${(p.rev||1)>1?' Rev '+p.rev:''}`,`Date: ${p.dateSent?fmtLong(p.dateSent):fmtLong(iso(today()))}`,(isBudgetDoc(p)?`For budget year ${p.budgetYear||today().getFullYear()+1}`:`Expires: After ${S.expiryDays} Days`)].forEach((t,i)=>doc.text(t,R0,86+i*14,{align:'right'}));
   doc.setDrawColor(...NAVY); doc.setLineWidth(1.5); doc.line(40,160,572,160);
@@ -4205,6 +4273,7 @@ async function makePdf(p, o={}){
   const site=(p.siteAddress?String(p.siteAddress).split('\n'):[p.property]).map(x=>(x||'').trim()).filter(Boolean);
   bill.forEach((t,i)=>doc.text(doc.splitTextToSize(t,255)[0],51,202+i*15)); site.forEach((t,i)=>doc.text(doc.splitTextToSize(t,240)[0],320,202+i*15));
   let y=202+Math.max(bill.length,site.length)*15+16;
+  if(jnDoc){ doc.setFont('helvetica','normal'); doc.setFontSize(10); const t=doc.splitTextToSize(`This Janitorial Service Agreement is between ${p.client||'the Client'} ("Client") and PF Building Services ("Contractor"), License #114036. Contractor will provide janitorial services at the property above, as described in Addendum 1 (Scope of Services), for the monthly price below and on the terms that follow.`, W); doc.text(t,L0,y); y+=t.length*12.5+10; }
   // tables
   const groups=[], seen=new Map();
   for(const it of items){ const key=it.type==='Add-on'?'__addon':(it.group||''); if(!seen.has(key)){ seen.set(key,[]); groups.push(key); } seen.get(key).push(it); }
@@ -4219,8 +4288,8 @@ async function makePdf(p, o={}){
     for(const it of rows){
       doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
       if((it.service||guessService(it.description))==='Janitorial' && String(it.description||'').split('\n').some(l=>BUL.test(l))){   // janitorial: bold title, the area / task list readable below it (Arturo 12/1)
-        const D=String(it.description).split('\n'), k=D.findIndex(l=>BUL.test(l)), head=D.slice(0,k).join('\n').trim()||'JANITORIAL SERVICE';
-        doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const sc=[].concat(pdfBullets(doc, D.slice(k).join('\n'), W-226)).join('\n')+(it.note?'\n'+it.note:''); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
+        const D=String(it.description).split('\n'), k=BUL.test(D[0])?0:1, head=(k?D[0]:'').trim()||'JANITORIAL SERVICE';   // the first line is the title; area headings + tasks go below it
+        doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const sc=(jnDoc ? 'Scope of services: see Addendum 1.' : [].concat(pdfBullets(doc, D.slice(k).join('\n'), W-226)).join('\n'))+(it.note?'\n'+it.note:''); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
         body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:pdfBullets(doc, head.toUpperCase(), W-226),styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2}]);
         body.push([{content:sc,styles:{fontStyle:'normal',fontSize:9.5}}]); continue; }
       const desc=pdfBullets(doc, (it.description||it.service||'').toUpperCase(), W-226);
@@ -4245,7 +4314,7 @@ async function makePdf(p, o={}){
     : S.clarifications.filter(([svc])=>(svc==='All' && !gdOnly && !jnOnly) || svcs.has(svc)).map(c=>c[1]);
   if(clar.length){
     if(y>680){ doc.addPage(); y=60; }
-    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('PROPOSAL CLARIFICATIONS',L0,y); y+=15;
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text(jnDoc?'NOTES':'PROPOSAL CLARIFICATIONS',L0,y); y+=15;
     doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(0);
     clar.forEach((c,i)=>{ const ls=doc.splitTextToSize(`${i+1}. ${c}`,W); if(y+ls.length*12>740){ doc.addPage(); y=60; } doc.text(ls,L0,y); y+=ls.length*12+3; });
     y+=12;
@@ -4265,6 +4334,8 @@ async function makePdf(p, o={}){
       if(cap.length){ doc.setFont('helvetica','italic'); doc.setFontSize(9.5); doc.setTextColor(60); doc.text(cap,L0,y+9); y+=cap.length*12+4; }
       y+=12; doc.setTextColor(0); }
   }
+  if(jnDoc){ jnAgreementPages(doc, p, items, {L0, R0, W, NAVY, logo}); }
+  else {
   // terms page
   doc.addPage(); if(logo) doc.addImage(logo,'JPEG',51,28,142,33);
   doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(...NAVY); doc.text('PF BUILDING SERVICES — TERMS AND CONDITIONS',51,74);
@@ -4281,6 +4352,7 @@ async function makePdf(p, o={}){
   if(y>690){ doc.addPage(); y=60; } doc.setFontSize(10); doc.text('Client Name: _______________________________________     Date: _____________',51,y); y+=22;
   doc.text('Signature: __________________________________________________________________',51,y); y+=22;
   doc.text('Title / Company: _____________________________________________________________',51,y);
+  }
   // footer on every page
   const n=doc.getNumberOfPages();
   for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(0); doc.text('PF BUILDING SERVICES  •  License #114036  •  (510) 359-5181',306,770,{align:'center'}); }
@@ -5117,6 +5189,7 @@ function renderSettings(){
     <label class="f" style="margin-top:8px">Acknowledgment text<textarea id="s-ack" rows="2" ${ro}>${esc(S.ack)}</textarea></label>
     <div class="grid2" style="margin-top:8px"><label class="f">Janitorial term heading<input id="s-jnterm-h" value="${esc(jnTerm()[0])}" ${ro}></label><label class="f">Janitorial term <span class="note" style="margin:0;font-weight:400">added to the terms on janitorial proposals only; blank = none</span><textarea id="s-jnterm" rows="2" ${ro}>${esc(jnTerm()[1])}</textarea></label></div>
   </div>
+  <div class="card listedit" style="margin-top:16px"><h3>Janitorial service agreement</h3><textarea id="s-jnagree" style="min-height:220px" ${ro}>${esc(jnAgree().map(t=>t.join(' | ')).join('\n'))}</textarea><div class="note">Printed instead of the Terms &amp; Conditions on janitorial-only proposals, with a signature block and Addendum 1 (the scope from the proposal line: plain lines are area headings, • lines are tasks). One section per line: Heading | text. <b>{term}</b> becomes the proposal's term (Term (months), 12 if blank). Have your attorney review it before you use it.</div></div>
   <div class="card listedit" style="margin-top:16px"><h3>Proposal starters</h3><div class="note" style="margin:0 0 8px">+ New → Proposal asks the service first, then starts the line with this text (edit it on each proposal). Bullets start with •. A janitorial proposal also starts Monthly and opens the Janitorial bid sheet.</div>
     ${SVC_PICK.filter(x=>x[0]).map(([k,ic,l])=>`<label class="f">${ic} ${esc(l)}<textarea data-starter="${esc(k)}" rows="${k==='Janitorial'?6:1}" ${ro}>${esc(starterOf(k))}</textarea></label>`).join('')}
   </div>
@@ -5175,7 +5248,7 @@ function organizeSettings(){
     ['Schedule & crew', ['Crew','Proposal numbers','Job numbers','Equipment (schedule)','Vehicles','Spanish words','Work types (schedule)']],
     ['Price book & lists', ['Price book','Job types','Frequencies','Lead sources','Lost reasons','Add-on suggestions','BD email templates']],
     ['Invoicing', ['Invoicing']],
-    ['Proposal text', ['Proposal & links','Standard clarifications','Terms & Conditions','Proposal starters']],
+    ['Proposal text', ['Proposal & links','Standard clarifications','Terms & Conditions','Janitorial service agreement','Proposal starters']],
     ['Estimating', ['Margins & guardrails','Pricing defaults','Labor roles','Solar panel rates','Gates & doors tasks','Material presets']],
     ['Commission', ['Client type → BD rate','Estimator rate by margin','BD goals']],
     ['Warehouse', ['Warehouse']],
@@ -5240,7 +5313,7 @@ $('#settingsBody').addEventListener('click', async e=>{
       matMarkup:(num($('#s-mm').value)||0)/100, taxRate:(num($('#s-tax').value)||0)/100, rentMarkup:(num($('#s-rm').value)||0)/100, equipMarkup:(num($('#s-em').value)||0)/100,
       rentalTax:(num($('#s-rtax').value)||0)/100, misc:S.est.misc, rentalDelivery:num($('#s-rdel').value)||0, rentalPickup:num($('#s-rpu').value)||0, rentalProtection:num($('#s-rpp').value)||0, rentalMisc:num($('#s-rmisc').value)||0, hoursPerDay:num($('#s-hpd').value)||8, targetMargin:(num($('#s-tgt').value)||45)/100, laborCaution:(num($('#s-lc').value)||45)/100, laborMax:Math.max(num($('#s-lm').value)||55, num($('#s-lc').value)||45)/100, burden:(num($('#s-burden').value)||0)/100 };
     const data={ ...S, est, holidays:L('s-hol').map(l=>{ const [a,b]=l.split('|').map(x=>x.trim()); return [a, b||'Holiday']; }).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[0])).sort((a,b)=>a[0].localeCompare(b[0])), services:L('s-svc'), priceBook:L('s-pb').map(l=>{ const [a,b,c,d2]=l.split('|').map(x=>x.trim()); return [a, num(String(b||'').replace(/[$,]/g,''))??'', c||'', d2||'']; }).filter(r=>r[0]), leadSources:L('s-src'), lostReasons:L('s-lost'), addOns:L('s-addons'), bdTemplates:($('#s-bdt')?.value||'').split(/\n-{3,}\n/).map(b=>b.trim()).filter(Boolean).map(b=>{ const l=b.split('\n'); return [l[0].trim(), (l[1]||'').trim(), l.slice(2).join('\n').trim()]; }).filter(t=>t[0]&&t[2]),
-      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true, jnClarSeeded:true, jnTerm:[$('#s-jnterm-h')?.value.trim()||JN_TERM_DEF[0], $('#s-jnterm')?.value.trim()||''], starters:Object.fromEntries(SVC_PICK.filter(x=>x[0]).map(([k])=>[k, document.querySelector(`[data-starter="${k}"]`)?.value??starterOf(k)])),
+      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true, jnClarSeeded:true, jnAgree:(()=>{ const v=L('s-jnagree').map(splitPair).filter(x=>x[1]); return v.length?v:JN_AGREE_DEF; })(), jnTerm:[$('#s-jnterm-h')?.value.trim()||JN_TERM_DEF[0], $('#s-jnterm')?.value.trim()||''], starters:Object.fromEntries(SVC_PICK.filter(x=>x[0]).map(([k])=>[k, document.querySelector(`[data-starter="${k}"]`)?.value??starterOf(k)])),
       frequencies:pair('s-freq',(n,v)=>[n,Number(v)||1]), clientTypes:pair('s-ct',(n,v)=>[n,(Number(v)||0)/100]),
       goals:L('s-goals').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim()); return [a, num(b), num(String(c||'').replace(/[$,]/g,''))]; }).filter(g=>g[0]),
       estTiers:pair('s-tiers',(a,b)=>[(Number(a)||0)/100,(Number(b)||0)/100]).sort((x,y)=>x[0]-y[0]),

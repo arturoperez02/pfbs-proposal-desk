@@ -2669,7 +2669,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('#gNew'); await pg.click('#gMenu [data-gnew="proposal"]'); await pg.waitForSelector('dialog.svcpick', T);
   assert.deepEqual(await pg.$$eval('dialog.svcpick [data-svc]', L => L.map(x => x.textContent.trim())), ['🪟Window cleaning', '💦Pressure washing', '☀️Solar panel cleaning', '🚪Gates & doors', '🧹Janitorial', '➕Multiple / other']);
   await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
-  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service[\s\S]*• Restrooms:/, 'janitorial starter scope');
+  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service[\s\S]*\nRestrooms \(nightly\)\n• Clean and disinfect/, 'janitorial starter scope: area headings + tasks');
   assert.equal(await pg.$eval('[data-it="frequency"]', e => e.value), 'Monthly');
   await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
   assert.equal(await pg.$eval('#estSheet', e => e.value), 'JN', 'janitorial bid sheet');
@@ -2681,9 +2681,11 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('#pdfD');
   await pg.waitForSelector('dialog.pdfprev', T);
   const txt = await pg.evaluate(() => window.__txt.join('\n'));
-  assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Restrooms: clean and disinfect/, 'task list keeps normal case');
+  assert.match(txt, /JANITORIAL SERVICE AGREEMENT/); assert.match(txt, /between Clean Co \("Client"\) and PF Building Services/);
+  assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Scope of services: see Addendum 1/);
   assert.match(txt, /Added areas or more frequent service/); assert.ok(!/hard water deposits/.test(txt), 'no window clarifications on a janitorial-only proposal');
-  assert.match(txt, /Janitorial Service Term/); assert.match(txt, /month to month/);
+  assert.match(txt, /runs for one \(1\) year/, '{term} filled'); assert.match(txt, /laws of the State of California/); assert.ok(!/TERMS AND CONDITIONS/.test(txt), 'the agreement replaces the general terms');
+  assert.match(txt, /CONTRACTOR: PF BUILDING SERVICES/); assert.match(txt, /ADDENDUM 1 — SCOPE OF SERVICES[\s\S]*Restrooms \(nightly\)[\s\S]*Clean and disinfect toilets/, 'scope as Addendum 1, normal case');
   await pg.close();
   // a window proposal starts as before, with no janitorial term
   const p2 = await b.newPage({ viewport: { width: 1300, height: 900 } }); p2.on('pageerror', e => errs.push('t92b ' + e.message));
