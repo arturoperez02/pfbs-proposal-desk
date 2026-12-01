@@ -2677,6 +2677,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.fill('[data-it="description"]', 'Janitorial service, 5 nights a week (Monday–Friday)'); await pg.dispatchEvent('[data-it="description"]', 'change'); await pg.waitForTimeout(150);
   // the scope editor: supplies by PF ($450/mo, its own line), add an area, change a task's frequency
   await pg.click('[data-jnscope="0"]'); await pg.waitForSelector('dialog.jnscope', T);
+  await pg.fill('#jsSq', '24000');
   await pg.click('dialog.jnscope [data-sup="pf"]'); await pg.fill('#jsSupP', '450');
   await pg.click('dialog.jnscope [data-aadd="Elevators & stairwells"]');
   assert.ok(await pg.$('dialog.jnscope [data-aadd="Day porter (daytime)"]'), 'day porter area in the library');
@@ -2686,6 +2687,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.ok(!/var\(--navy2\)/.test(fs.readFileSync(path.join(B, 'index.html'), 'utf8')), 'no undefined color');
   await pg.click('dialog.jnscope [data-a="ok"]'); await pg.waitForTimeout(200);
   assert.match(await pg.textContent('.jnrow'), /5 areas[\s\S]*PF provides/);
+  assert.match(await pg.textContent('.jnrow'), /24,000 sq ft/, 'sq ft on the scope bar');
   assert.equal(await pg.$$eval('[data-it="description"]', L => L[1].value), 'Janitorial supplies: paper products, trash liners and hand soap', 'supplies line added');
   assert.equal(await pg.$$eval('[data-it="amount"]', L => L[1].value), '450');
   await pg.fill('[data-it="amount"] >> nth=0', '10000'); await pg.dispatchEvent('[data-it="amount"] >> nth=0', 'change');
@@ -2711,6 +2713,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(txt, /JANITORIAL SERVICE, 5 NIGHTS/); assert.match(txt, /Scope of services: see Addendum 1/);
   assert.match(txt, /Added areas or more frequent service/); assert.ok(!/hard water deposits/.test(txt), 'no window clarifications on a janitorial-only proposal');
   assert.match(txt, /runs for one \(1\) year/, '{term} filled'); assert.match(txt, /laws of the State of California/); assert.ok(!/TERMS AND CONDITIONS/.test(txt), 'the agreement replaces the general terms');
+  assert.match(txt, /approximately 24,000 sq ft\s+of\s+cleanable\s+area/); assert.match(txt, /CLEANABLE AREA[\s\S]*24,000 sq ft/); assert.match(txt, /\$0\.417 \/ sq ft \/ month \(service\)/, 'rate per sq ft (10,000 / 24,000)'); assert.match(txt, /Cleanable area: 24,000 sq ft/, 'sq ft on page 1, intro and scope page (Arturo 12/1)');
   assert.match(txt, /MONTHLY PRICE[\s\S]*ANNUAL PRICE \(12 MONTHS\)[\s\S]*\$10,450\.00[\s\S]*\$125,400\.00/, 'monthly + annual on page 1');
   assert.match(txt, /SUPPLIES:[\s\S]*PF Building Services provides cleaning chemicals, equipment, paper products/); assert.match(txt, /\[ X \] by Contractor/, 'agreement box ticked');
   assert.match(txt, /ADDENDUM 1 — JANITORIAL SCOPE OF SERVICES[\s\S]*SUPPLIES[\s\S]*\(\$450\.00 per month/); assert.match(txt, /RESTROOMS[\s\S]*Each visit[\s\S]*Clean and disinfect toilets/); assert.match(txt, /ELEVATORS & STAIRWELLS/);

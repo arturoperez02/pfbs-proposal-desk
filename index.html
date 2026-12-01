@@ -2988,7 +2988,7 @@ let EI=null, E=null, CALC={type:'swing'};
 let EST_RO=false, EST_BD=false;
 let EST_CO=null;   // Arturo 11/3: a change order is priced with the same Pricing as a proposal line
 const estItem = () => EST_CO!=null ? draft.changeOrders[EST_CO] : draft.items[EI];
-function openEst(i, co){ SEC_OPEN={}; MAT_OPEN=new Set(); EST_CO=co??null; EI=co!=null?-1:i; const it=estItem(); EST_RO = (co==null && isLocked()) || !canEditDraft(); E=structuredClone(it.estimate || newEstimate(sheetFor(it.description))); E.sheet=E.sheet||'WC'; if(!it.estimate && E.sheet==='JN' && /porter/i.test(it.description||'') && !/janitor|night/i.test(String(it.description||'').split('\n')[0].replace(/porter/i,''))){ const m=String(it.description).match(/(\d+(?:\.\d+)?)\s*hours?/i); E.jn.porterHrs=m?num(m[1]):8; jnSync(E); } CALC={type:(SHEET_CALCS[E.sheet]||[]).includes(CALC.type)?CALC.type:calcFor(E.sheet), gd:E.gdTasks?structuredClone(E.gdTasks):undefined, rent:CALC.rent, fuel:CALC.fuel, dep:CALC.dep, mix:CALC.mix, open:['PW','GD'].includes(E.sheet)}; renderEst(); const sc=$('#est .estbody'); if(sc) sc.scrollTop=0; $('#est').hidden=false; }
+function openEst(i, co){ SEC_OPEN={}; MAT_OPEN=new Set(); EST_CO=co??null; EI=co!=null?-1:i; const it=estItem(); EST_RO = (co==null && isLocked()) || !canEditDraft(); E=structuredClone(it.estimate || newEstimate(sheetFor(it.description))); E.sheet=E.sheet||'WC'; if(!it.estimate && E.sheet==='JN' && /porter/i.test(it.description||'') && !/janitor|night/i.test(String(it.description||'').split('\n')[0].replace(/porter/i,''))){ const m=String(it.description).match(/(\d+(?:\.\d+)?)\s*hours?/i); E.jn.porterHrs=m?num(m[1]):8; jnSync(E); } if(E.sheet==='JN' && num(it.sqft)>0){ jnSync(E); if(!num(E.units[0].qty)){ E.units[0].qty=num(it.sqft); jnSync(E); } } CALC={type:(SHEET_CALCS[E.sheet]||[]).includes(CALC.type)?CALC.type:calcFor(E.sheet), gd:E.gdTasks?structuredClone(E.gdTasks):undefined, rent:CALC.rent, fuel:CALC.fuel, dep:CALC.dep, mix:CALC.mix, open:['PW','GD'].includes(E.sheet)}; renderEst(); const sc=$('#est .estbody'); if(sc) sc.scrollTop=0; $('#est').hidden=false; }
 function closeEst(){ $('#est').hidden=true; EI=null; E=null; EST_CO=null; }
 // a lift typed under PFBS equipment is almost always a rental: say so, with a one-click move (Arturo 10/16, PFBS-0801)
 const LIFT_RE=/\b(lift|boom|scissor|swing ?stage|bucket truck|man ?lift)\b/i;
@@ -4272,14 +4272,21 @@ const jnTitle = it => String(it?.description||'').split('\n')[0].trim();
 const jnFreqLabel = f => (JN_FREQ.find(x=>x[0]===f)||JN_FREQ[0])[1];
 const jnSupplyLine = p => (p.items||[]).find(i=>i.sup);
 function jnScopeSummary(it){ const sc=jnScopeOf(it), n=sc?sc.areas.reduce((s,a)=>s+a.tasks.length,0):0;
-  return sc ? `${sc.areas.length} area${sc.areas.length===1?'':'s'} · ${n} task${n===1?'':'s'}` : 'not set up yet'; }
+  return (sc ? `${sc.areas.length} area${sc.areas.length===1?'':'s'} · ${n} task${n===1?'':'s'}` : 'not set up yet') + (jnSqft(it)?' · '+sqTxt(jnSqft(it)):' · sq ft not set'); }
 // the editor: supplies choice on top, then one card per area with its tasks and frequency chips (icon chips, never a dropdown)
+// cleanable sq ft (Arturo 12/1: it belongs in the contract): the Pricing's JN sheet when it has one, else typed on the scope screen (it.sqft)
+const jnSqPriced = it => it?.estimate?.sheet==='JN' && num(it.estimate.units?.[0]?.qty)>0 ? num(it.estimate.units[0].qty) : 0;
+const jnSqft = it => jnSqPriced(it) || num(it?.sqft) || 0;
+const jnSqTotal = items => (items||[]).filter(isJnMain).reduce((t,i)=>t+jnSqft(i),0);
+const sqTxt = n => Math.round(n).toLocaleString('en-US')+' sq ft';
 function jnScopeEdit(i){ const it=draft.items[i]; if(!it) return; const ro=!canEditDraft() || isLocked();
-  const W={ areas:structuredClone(jnScopeOf(it)?.areas || jnDefaultScope().areas), supplies: it.supplies || (jnSupplyLine(draft)?'pf':'client'), supPrice: num(jnSupplyLine(draft)?.amount) ?? '' };
+  const W={ areas:structuredClone(jnScopeOf(it)?.areas || jnDefaultScope().areas), supplies: it.supplies || (jnSupplyLine(draft)?'pf':'client'), supPrice: num(jnSupplyLine(draft)?.amount) ?? '', sq: jnSqft(it)||'' }, sqP=jnSqPriced(it);
   const d=document.createElement('dialog'); d.className='ask jnscope';
   const draw=()=>{ const left=JN_AREAS.filter(a=>!W.areas.some(x=>x.name===a[0]));
     d.innerHTML=`<div class="jsh"><h3>🧹 Janitorial scope of services</h3><span class="note" style="margin:0">${esc(jnTitle(it))} · prints as Addendum 1</span><span style="flex:1"></span><button type="button" class="btn ghost" data-a="x">Cancel</button>${ro?'':'<button type="button" class="btn" data-a="ok">Save scope</button>'}</div>
     <div class="jsbody">
+      <section class="jssup"><h4>📐 Cleanable area</h4><label class="f" style="max-width:260px">Square feet<input type="number" step="1" min="0" id="jsSq" value="${esc(W.sq)}" ${ro||sqP?'disabled':''}></label>
+        <div class="note" style="margin:4px 0 0">${sqP?'From the Pricing (change it there, so the price and the contract match).':'Prints on page 1, in the agreement and on the scope page. Pricing starts from it.'}</div></section>
       <section class="jssup"><h4>🧻 Paper products, trash liners &amp; hand soap</h4><div class="jsopts">
         <button type="button" class="jsopt ${W.supplies==='client'?'on':''}" data-sup="client" ${ro?'disabled':''}><b>Client provides them</b><small>We restock what the client supplies</small></button>
         <button type="button" class="jsopt ${W.supplies==='pf'?'on':''}" data-sup="pf" ${ro?'disabled':''}><b>PF Building Services provides them</b><small>Billed as its own monthly line</small></button></div>
@@ -4290,7 +4297,7 @@ function jnScopeEdit(i){ const it=draft.items[i]; if(!it) return; const ro=!canE
         ${ro?'':`<button type="button" class="btn ghost small" data-tadd="${ai}">+ Task</button>`}</section>`).join('')}
       ${ro?'':`<section class="jsadd"><h4>+ Add an area</h4><div class="jsopts">${left.map(a=>`<button type="button" class="jsopt sm" data-aadd="${esc(a[0])}"><b>${a[1]} ${esc(a[0])}</b></button>`).join('')}<button type="button" class="jsopt sm" data-aadd=""><b>✏️ Other area…</b></button></div></section>`}
     </div>`; };
-  const keep=()=>{ d.querySelectorAll('[data-an]').forEach(x=>{ W.areas[+x.dataset.an].name=x.value; }); d.querySelectorAll('[data-tt]').forEach(x=>{ const [a,t]=x.dataset.tt.split('.').map(Number); W.areas[a].tasks[t].t=x.value; }); const sp=d.querySelector('#jsSupP'); if(sp) W.supPrice=sp.value; };
+  const keep=()=>{ d.querySelectorAll('[data-an]').forEach(x=>{ W.areas[+x.dataset.an].name=x.value; }); d.querySelectorAll('[data-tt]').forEach(x=>{ const [a,t]=x.dataset.tt.split('.').map(Number); W.areas[a].tasks[t].t=x.value; }); const sp=d.querySelector('#jsSupP'); if(sp) W.supPrice=sp.value; const sq=d.querySelector('#jsSq'); if(sq && !sq.disabled) W.sq=sq.value; };
   draw(); document.body.appendChild(d); d.showModal();
   const close=()=>{ d.close(); d.remove(); };
   d.addEventListener('cancel', e=>{ e.preventDefault(); close(); });
@@ -4303,7 +4310,7 @@ function jnScopeEdit(i){ const it=draft.items[i]; if(!it) return; const ro=!canE
     if(ds.arm!=null){ if(confirm(`Remove "${W.areas[+ds.arm].name}" and its tasks?`)){ W.areas.splice(+ds.arm,1); draw(); } return; }
     if(ds.aadd!=null){ const pr=jnAreaPreset(ds.aadd); W.areas.push(pr ? {name:pr[0], tasks:pr[2].map(([x,f])=>({t:x,f}))} : {name:'New area', tasks:[{t:'',f:'v'}]}); draw(); d.querySelector('.jsbody').scrollTop=1e6; return; }
     if(ds.a==='ok'){ W.areas=W.areas.map(a=>({name:a.name.trim()||'Area', tasks:a.tasks.filter(t=>t.t.trim()).map(t=>({t:t.t.trim(), f:t.f}))})).filter(a=>a.tasks.length);
-      it.scope={areas:W.areas}; it.supplies=W.supplies; const title=jnTitle(it); if(title && it.description!==title) it.description=title;   // the scope now lives here, not in the description
+      it.scope={areas:W.areas}; it.supplies=W.supplies; if(!sqP){ if(num(W.sq)>0) it.sqft=num(W.sq); else delete it.sqft; } const title=jnTitle(it); if(title && it.description!==title) it.description=title;   // the scope now lives here, not in the description
       let s=jnSupplyLine(draft);
       if(W.supplies==='pf'){ if(!s){ s={type:'Service', service:'Janitorial', sup:true, qty:1, frequency:it.frequency||'Monthly', amount:'', description:'Janitorial supplies: paper products, trash liners and hand soap'}; draft.items.splice(draft.items.indexOf(it)+1,0,s); } s.amount=num(W.supPrice)??''; s.frequency=it.frequency||s.frequency; }
       else if(s) draft.items.splice(draft.items.indexOf(s),1);
@@ -4317,7 +4324,7 @@ function jnScopePages(doc, p, items, {L0, W, NAVY, logo}, label){
   if(!main.length && !porter.length) return;
   doc.addPage(); if(logo) doc.addImage(logo,'JPEG',51,28,142,33);
   doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...NAVY); doc.text(label,L0,82);
-  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(70); doc.text(doc.splitTextToSize([p.property, String(p.siteAddress||'').split('\n')[0]].filter(Boolean).join(' · '),W),L0,97); doc.setTextColor(0);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(70); doc.text(doc.splitTextToSize([p.property, String(p.siteAddress||'').split('\n')[0], jnSqTotal(items)?'Cleanable area: '+sqTxt(jnSqTotal(items)):''].filter(Boolean).join(' · '),W),L0,97); doc.setTextColor(0);
   let y=112;
   const sup=(main[0]?.supplies)||(jnSupplyLine(p)?'pf':'client'), sl=jnSupplyLine(p);
   doc.setFillColor(245,246,249); doc.setDrawColor(200); doc.rect(L0,y,W,46,'FD');
@@ -4361,7 +4368,7 @@ async function makePdf(p, o={}){
   const site=(p.siteAddress?String(p.siteAddress).split('\n'):[p.property]).map(x=>(x||'').trim()).filter(Boolean);
   bill.forEach((t,i)=>doc.text(doc.splitTextToSize(t,255)[0],51,202+i*15)); site.forEach((t,i)=>doc.text(doc.splitTextToSize(t,240)[0],320,202+i*15));
   let y=202+Math.max(bill.length,site.length)*15+16;
-  if(jnDoc){ doc.setFont('helvetica','normal'); doc.setFontSize(10); const t=doc.splitTextToSize(`This Janitorial Service Agreement is between ${p.client||'the Client'} ("Client") and PF Building Services ("Contractor"), License #114036. Contractor will provide janitorial services at the property above, as described in Addendum 1 (Scope of Services), for the monthly price below and on the terms that follow.`, W); doc.text(t,L0,y); y+=t.length*12.5+10; }
+  if(jnDoc){ doc.setFont('helvetica','normal'); doc.setFontSize(10); const t=doc.splitTextToSize(`This Janitorial Service Agreement is between ${p.client||'the Client'} ("Client") and PF Building Services ("Contractor"), License #114036. Contractor will provide janitorial services at the property above${jnSqTotal(items)?` (approximately ${sqTxt(jnSqTotal(items))} of cleanable area)`:''}, as described in Addendum 1 (Scope of Services), for the monthly price below and on the terms that follow.`, W); doc.text(t,L0,y); y+=t.length*12.5+10; }
   // tables
   const groups=[], seen=new Map();
   for(const it of items){ const key=it.type==='Add-on'?'__addon':(it.group||''); if(!seen.has(key)){ seen.set(key,[]); groups.push(key); } seen.get(key).push(it); }
@@ -4397,11 +4404,14 @@ async function makePdf(p, o={}){
   }
   if(jnDoc){ const base=items.filter(i=>i.type!=='Add-on'), opt=items.filter(i=>i.type==='Add-on'), yr=base.reduce((t,i)=>t+(num(i.amount)||0)*lineVisits(i),0), mo=yr/12;
     const sup=(items.find(isJnMain)?.supplies)||(jnSupplyLine(p)?'pf':'client'), lines=opt.map(i=>`Optional: ${jnTitle(i)} — ${usd(num(i.amount)||0)} per month (${usd((num(i.amount)||0)*lineVisits(i))} per year) if added.`);
+    const sqA=jnSqTotal(items), jnMo=items.filter(i=>isJnMain(i) && i.type!=='Add-on').reduce((t,i)=>t+(num(i.amount)||0)*lineVisits(i),0)/12, rate=sqA&&jnMo?jnMo/sqA:0, rTop=rate?12:0;
     if(y>620){ doc.addPage(); y=60; }
-    const h=48+lines.length*13; doc.setFillColor(245,246,249); doc.setDrawColor(...NAVY); doc.setLineWidth(1); doc.rect(L0,y,W,h,'FD');
-    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('MONTHLY PRICE',L0+12,y+16); doc.text('ANNUAL PRICE (12 MONTHS)',L0+W/2,y+16);
-    doc.setFontSize(15); doc.setTextColor(0); doc.text(usd(mo),L0+12,y+36); doc.text(usd(yr),L0+W/2,y+36);
-    doc.setFont('helvetica','normal'); doc.setFontSize(9); lines.forEach((t,k)=>doc.text(doc.splitTextToSize(t,W-24)[0],L0+12,y+52+k*13)); y+=h+10;
+    const h=48+rTop+lines.length*13; doc.setFillColor(245,246,249); doc.setDrawColor(...NAVY); doc.setLineWidth(1); doc.rect(L0,y,W,h,'FD');
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); const sqT=jnSqTotal(items), c2=sqT?L0+W/3:L0+W/2;
+    doc.text('MONTHLY PRICE',L0+12,y+16); doc.text('ANNUAL PRICE (12 MONTHS)',c2,y+16); if(sqT) doc.text('CLEANABLE AREA',L0+2*W/3,y+16);
+    doc.setFontSize(15); doc.setTextColor(0); doc.text(usd(mo),L0+12,y+36); doc.text(usd(yr),c2,y+36); if(sqT) doc.text(sqTxt(sqT),L0+2*W/3,y+36);
+    if(rate){ doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(60); doc.text(`$${rate.toFixed(3)} / sq ft / month (service)`,L0+2*W/3,y+50); doc.setTextColor(0); }
+    doc.setFont('helvetica','normal'); doc.setFontSize(9); lines.forEach((t,k)=>doc.text(doc.splitTextToSize(t,W-24)[0],L0+12,y+52+rTop+k*13)); y+=h+10;
     doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY); doc.text('SUPPLIES:',L0,y); doc.setTextColor(0); doc.setFont('helvetica','normal');
     const st=doc.splitTextToSize(sup==='pf' ? 'PF Building Services provides cleaning chemicals, equipment, paper products, trash liners and hand soap.' : 'PF Building Services provides cleaning chemicals and equipment. The Client provides paper products, trash liners and hand soap; we restock them.', W-62);
     doc.text(st,L0+60,y); y+=st.length*12+14; }
