@@ -294,7 +294,7 @@ dialog.jnscope{width:min(980px,96vw);max-height:92vh;padding:0;display:flex;flex
 .jsbody{overflow:auto;padding:14px 16px;display:grid;gap:12px}.jssup,.jsarea,.jsadd{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}.jssup{background:#fffbea;border-color:#f0d98c}.jssup h4,.jsadd h4{margin:0 0 8px}
 .jsopts{display:flex;gap:8px;flex-wrap:wrap}.jsopt{border:2px solid var(--line);border-radius:10px;background:#fff;padding:10px 12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:220px}.jsopt small{color:var(--muted)}.jsopt.on{border-color:var(--navy);background:#eef3ff}.jsopt.sm{min-width:0;padding:8px 10px}
 .jsah{display:flex;gap:8px;align-items:center;margin:0 0 8px}.jsic{font-size:22px}.jsan{font-weight:700;flex:1;max-width:360px}.jstasks{display:grid;gap:6px;margin:0 0 8px}.jst{display:flex;gap:6px;align-items:center}.jst input{flex:1;min-width:0}
-.jsf{display:flex;gap:3px;flex-wrap:wrap}.jsfc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.jsfc.on{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}.jsfc.on::before{content:'✓ '}.jsfc:not(.on):hover{border-color:var(--good);color:var(--good)}
+.jsf{display:flex;gap:3px;flex-wrap:wrap}.jsfc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.gtrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.gtl{font-weight:600;min-width:64px;font-size:13px}.gtc small{opacity:.75;font-weight:400}.jsfc.on{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}.jsfc.on::before{content:'✓ '}.jsfc:not(.on):hover{border-color:var(--good);color:var(--good)}
 @media(max-width:700px){.jst{flex-wrap:wrap}.jst input{flex-basis:100%}}
 .svcgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}.svcbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:600;cursor:pointer}.svcbtn span{font-size:30px;line-height:1}.svcbtn:hover,.svcbtn:focus{border-color:var(--navy);background:#eef3ff}@media(max-width:600px){.svcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .jnbox .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}@media(max-width:700px){.jnbox .grid3{grid-template-columns:1fr}}
@@ -543,13 +543,14 @@ function countedItems(p){
 }
 const GD_CLAR = [['Gates & Doors', 'Gate & Door Hardware: Pricing reflects direct replacement of the specified components listed; unforeseen frame damage, corrosion, or non-standard mounting conditions discovered during removal may require a change order.'], ['Gates & Doors', 'Client/building management is responsible for providing safe, unobstructed access to the door/gate location, including any lift, ladder staging area, or door lockout needed during installation.']];
 // Arturo 12/1: + New → Proposal asks the service first; the proposal fills from that service's starter (Settings → Proposal starters)
-const SVC_PICK = [['Window Cleaning','🪟','Window cleaning'],['Pressure Wash','💦','Pressure washing'],['Solar Panel Cleaning','☀️','Solar panel cleaning'],['Gates & Doors','🚪','Gates & doors'],['Janitorial','🧹','Janitorial'],['','➕','Multiple / other']];
+const SVC_PICK = [['Window Cleaning','🪟','Window cleaning'],['Pressure Wash','💦','Pressure washing'],['Solar Panel Cleaning','☀️','Solar panel cleaning'],['Gates & Doors','🚪','Gates & doors'],['Janitorial','🧹','Janitorial'],['Gutter Cleaning','🍂','Gutter cleaning'],['','➕','Multiple / other']];
 const STARTER_DEF = {
   'Window Cleaning':'Exterior window cleaning',
   'Pressure Wash':'Pressure washing',
   'Solar Panel Cleaning':'Solar panel cleaning',
   'Gates & Doors':'',
-  'Janitorial':'Janitorial service, 5 nights a week (Monday–Friday)' };
+  'Janitorial':'Janitorial service, 5 nights a week (Monday–Friday)',
+  'Gutter Cleaning':'Gutter cleaning: clean out all gutters, flush the downspouts, bag and haul away the debris' };
 const PORTER_STARTER = ['Day porter service, 8 hours a day, Monday–Friday',
   'Day porter (daytime)',
   '• Check and restock restrooms throughout the day; clean spills and touch up fixtures and floors',
@@ -587,6 +588,9 @@ const JN_CLAR = [['Janitorial','Pricing is based on the square footage, areas an
   ['Janitorial','Not included unless listed above: carpet extraction, floor stripping and waxing, window cleaning, kitchen equipment, and biohazard cleanup.'],
   ['Janitorial','Client provides building access (keys, access cards, alarm codes) and a secure place on site to store supplies and equipment.'],
   ['Janitorial','The holiday schedule is agreed with the client in advance.']];
+const GT_CLAR = [['Gutter Cleaning','Pricing is based on the linear feet of gutter listed above. Gutter repairs, guard installation and roof cleaning are not included unless listed.'],
+  ['Gutter Cleaning','Debris is bagged and hauled away. Downspouts are flushed; a downspout blocked underground is reported to the client and cleared only by change order.'],
+  ['Gutter Cleaning','Gutters are reached by ladder unless a lift is listed above. Client provides access to the roofline and moves vehicles parked below the work area.']];
 const JN_TERM_DEF = ['Janitorial Service Term','Janitorial service is billed monthly and continues month to month. Either party may cancel with thirty (30) days\' written notice.'];
 const SVC_WORDS = [['Solar Panel Cleaning',/solar|panel/i],['Pressure Wash',/pressure|power wash|steam/i],['Janitorial',/janitor|custodial|porter/i],['Gutter Cleaning',/gutter/i],['Graffiti Removal',/graffiti/i],['Gates & Doors',/\bgates?\b|\bdoors?\b|closer|electric strike|\bstrikes?\b|roll-?up|garage|panic (bar|device)|exit device|hinge|mag ?lock|card reader/i],['Lights - Decor',/\blights?\b|lighting|decor/i],['Window Cleaning',/window|glass|screen|fa[cç]ade|skylight/i]];
 // Arturo 11/10 (PFBS-0869): "Window Washing of Lobby, entry/exit doors" printed the Gates & Doors clarifications.
@@ -607,7 +611,11 @@ const SHEETS = {
        misc:[['Shipping',0,0,0.15],['Fuel',0,1,0.15],['Other costs',10,1,0]]},
   // Janitorial (Arturo 11/30): priced per sq ft per month; hours from sq ft ÷ cleaning pace × nights; janitor wage, pace, supplies and porter rate in Settings → Estimating
   JN: {label:'Janitorial (JN)', jn:true, unit:{desc:'Janitorial · sq ft / month', per:'sq ft / month', rates:[0.10,0.12,0.13,0.15,0.18,0.22]},
-       get wages(){ const w=jnS().wage; return {expert:w, apprentice:w}; }, materials:[], equipment:[], misc:[]}
+       get wages(){ const w=jnS().wage; return {expert:w, apprentice:w}; }, materials:[], equipment:[], misc:[]},
+  // Gutter cleaning (Arturo 12/7): priced per linear foot ($1–$3.50 usual); hours from the feet ÷ pace for the height × condition + downspouts (Settings → Estimating)
+  GT: {label:'Gutter cleaning (GT)', gt:true, unit:{desc:'Gutter cleaning · linear ft', per:'linear ft', rates:[1,1.5,2,2.5,3,3.5]}, wages:{expert:32, apprentice:25},
+       materials:[['Contractor debris bags (box)',25]], equipment:[['Ladders & stabilizers',15],['Gutter vacuum / blower',25]],
+       misc:[['Debris disposal / dump fee',40,1,0],['Gas',35,1,0.15],['Other costs',10,1,0]]}
 };
 // janitorial defaults (Settings → Estimating): wage we pay janitors, sq ft cleaned per cleaner-hour, supplies $ per 1,000 sq ft a month, day porter bill rate
 const jnS = () => ({ wage:num(S.est?.jnWage)||20, pace:num(S.est?.jnPace)||4500, supplies:num(S.est?.jnSupplies)??5, porterRate:num(S.est?.jnPorterRate)||40 });
@@ -635,10 +643,44 @@ function jnHint(){ const J=E.jn||{}, sq=num(E.units?.[0]?.qty)||0;
     const c=estCalc(E), tgt=num(S.est.targetMargin)||0.45, need=priceForMargin(c,tgt), hrs=num(P.qty)||0, r=need&&hrs?Math.ceil(need/hrs*4)/4:null;
     return `Day porter: <b>${fmtH(hrs)} hours a month</b> at ${usd(num(P.rate)||0)}/hr.`+(r?`<br>Porter rate for your ${pct(tgt)} margin: <b>${usd(r)}/hr</b> <button type="button" class="btn small" id="jnPRate" data-rate="${r}">Use ${usd(r)}/hr</button>`:''); }
   const nights=num(J.nights)||0, pace=num(J.pace)||0, perNight=pace?sq/pace:0, c=estCalc(E), tgt=num(S.est.targetMargin)||0.45;
-  const porterP=(E.units||[]).filter(r=>r.jn==='porter').reduce((s,r)=>(num(r.qty)||0)*(num(r.rate)||0)+s,0), need=priceForMargin(c,tgt), rate=need?Math.ceil((need-porterP)/sq*1000)/1000:null;
+  const porterP=(E.units||[]).filter(r=>r.jn==='porter').reduce((s,r)=>(num(r.qty)||0)*(num(r.rate)||0)+s,0), need=priceForMargin(c,tgt), other=c.total-sq*(num(E.units[0].rate)||0), rate=need?Math.ceil((need-other)/sq*1000)/1000:null;   // other = porter, supplies, admin: already in the price
   const r1=x=>Math.round(x*10)/10; return `${r1(nights*WEEKS_MO)} visits a month · <b>${r1(perNight)} cleaner-hours a night</b> (about ${Math.max(1,Math.ceil(perNight/4))} cleaner${Math.ceil(perNight/4)>1?'s':''} on a 4-hour night) · ${r1(perNight*nights*WEEKS_MO)} hours a month.`
     + (rate>0?`<br>Rate for your ${pct(tgt)} margin: <b>$${rate.toFixed(3)} / sq ft</b> <button type="button" class="btn small" id="jnRate" data-rate="${rate}">Use $${rate.toFixed(3)}</button>`:''); }
-function sheetFor(desc){ const g=guessService(desc); return g==='Solar Panel Cleaning'?'SP' : g==='Pressure Wash'?'PW' : g==='Gates & Doors'?'GD' : g==='Janitorial'?'JN' : 'WC'; }
+// ---- gutter cleaning (GT) ----
+// pace = linear ft one tech cleans an hour (scoop, bag, blow off the roof edge) by height; heavy debris slows it; each downspout is flushed
+const gtS = () => ({ p1:num(S.est?.gtPace1)||120, p2:num(S.est?.gtPace2)||80, p3:num(S.est?.gtPace3)||50, spout:num(S.est?.gtSpoutMin)??10, lo:num(S.est?.gtRateLo)||1, hi:num(S.est?.gtRateHi)||3.5 });
+const GT_COND = [['light','🍃','Light','× 0.75',0.75],['normal','🍂','Normal','× 1',1],['heavy','🌱','Heavy / packed','× 1.5',1.5]];
+const GT_STORY = [[1,'🏠','1 story'],[2,'🏢','2 stories'],[3,'🏬','3+ stories']];
+function gtSync(e){ if(!e || e.sheet!=='GT') return; const G=e.gt=e.gt||{}, d=gtS();
+  for(const [k,v] of [['stories',1],['cond','normal'],['spouts',0],['techs',2]]) if(G[k]==null || G[k]==='') G[k]=v;
+  e.units=e.units||[]; if(!e.units.length) e.units.push({desc:SHEETS.GT.unit.desc, qty:0, rate:2});
+  const lf=num(e.units[0].qty)||0, st=Math.min(3,Math.max(1,num(G.stories)||1)), pace=num(G.pace)||d['p'+st], cm=(GT_COND.find(c=>c[0]===G.cond)||GT_COND[1])[4], techs=Math.max(1,Math.round(num(G.techs)||1));
+  const total = lf ? lf/pace*cm + (num(G.spouts)||0)*d.spout/60 + 0.5*techs : 0, per=Math.round(total/techs*4)/4;   // + ½ hr a tech to set up ladders and clean up
+  e.labor=e.labor||[]; const ex=expertRole()[0]; let crew=e.labor.filter(r=>r.gt==='crew');
+  while(crew.length<techs){ const r={role:ex, hours:0, rate:0, wage:SHEETS.GT.wages.expert, gt:'crew'}; e.labor.push(r); crew.push(r); }
+  if(crew.length>techs){ const drop=new Set(crew.slice(techs)); e.labor=e.labor.filter(r=>!drop.has(r)); crew=crew.slice(0,techs); }
+  crew.forEach(r=>{ r.hours=per; });
+  const bags=(e.materials||[]).find(r=>/bag/i.test(r.desc||'')); if(bags && G.autoBags!==false) bags.qty=lf?Math.max(1,Math.ceil(lf/1000)):0;
+  for(const r of (e.equipment||[])) if(r.qty==null || r.qty==='' || r.gtq){ r.qty=lf?1:0; r.gtq=1; } }
+function gtHTML(){ const G=E.gt||{}, d=gtS(), st=num(G.stories)||1, chip=(k,v,ic,l,sub,on)=>`<button type="button" class="jsfc gtc ${on?'on':''}" data-gtc="${k}" data-v="${v}">${ic} ${l}${sub?` <small>${sub}</small>`:''}</button>`;
+  return `<div class="jnbox gtbox"><div class="gtrow"><span class="gtl">Height</span>${GT_STORY.map(([v,ic,l])=>chip('stories',v,ic,l,'',st===v)).join('')}</div>
+    <div class="gtrow"><span class="gtl">Debris</span>${GT_COND.map(([v,ic,l,sub])=>chip('cond',v,ic,l,sub,(G.cond||'normal')===v)).join('')}</div>
+    <div class="grid3"><label class="f">Downspouts to flush<input data-gt="spouts" type="number" step="1" min="0" inputmode="numeric" value="${esc(G.spouts??'')}"></label>
+      <label class="f">Techs on site<input data-gt="techs" type="number" step="1" min="1" inputmode="numeric" value="${esc(G.techs??'')}"></label>
+      <label class="f">Linear ft per tech-hour<input data-gt="pace" type="number" step="any" inputmode="decimal" value="${esc(G.pace??'')}" placeholder="${d['p'+Math.min(3,st)]} (Settings)"></label></div>
+    <div class="gpline" id="gtHint" style="margin:6px 0 0">${gtHint()}</div></div>`; }
+function gtHint(){ const G=E.gt||{}, d=gtS(), lf=num(E.units?.[0]?.qty)||0; if(!lf) return 'Enter the linear feet of gutter.';
+  const c=estCalc(E), tgt=num(S.est.targetMargin)||0.45, need=priceForMargin(c,tgt), other=c.total-lf*(num(E.units[0].rate)||0), rate=need?Math.ceil((need-other)/lf*20)/20:null, techs=Math.max(1,Math.round(num(G.techs)||1));
+  const per=(E.labor||[]).find(r=>r.gt==='crew')?.hours||0, cur=num(E.units[0].rate)||0;
+  let h=`<b>${fmtH(c.techHours)} tech-hours</b> · about ${fmtH(per)} hrs on site with ${techs} tech${techs===1?'':'s'}${num(G.spouts)?` · ${num(G.spouts)} downspouts`:''}.`;
+  if(rate>0){ const lo=d.lo, hi=d.hi;
+    h+=`<br>Rate for your ${pct(tgt)} margin: <b>$${rate.toFixed(2)} / linear ft</b> <button type="button" class="btn small" id="gtRate" data-rate="${rate}">Use $${rate.toFixed(2)}</button>`;
+    if(rate<lo) h+=`<br><span style="color:var(--good)">Under your usual $${lo.toFixed(2)}–$${hi.toFixed(2)} range: you can charge more.</span> <button type="button" class="btn small ghost" id="gtRateLo" data-rate="${lo}">Use $${lo.toFixed(2)}</button>`;
+    if(rate>hi) h+=`<br><span class="calcwarn">Above your usual $${hi.toFixed(2)} / ft top: check the height, the debris and the pace${(num(G.stories)||1)>=3?', and price a lift under Subcontractors / rentals':''}.</span>`; }
+  if((num(G.stories)||1)>=3 && !(E.rentals||[]).length) h+=`<br><span class="note" style="margin:0">3+ stories usually needs a lift: add it under Subcontractors / rentals.</span>`;
+  if(cur && cur<d.lo) h+=`<br><span class="calcwarn">The rate is under your usual $${d.lo.toFixed(2)} / ft.</span>`;
+  return h; }
+function sheetFor(desc){ const g=guessService(desc); return g==='Solar Panel Cleaning'?'SP' : g==='Pressure Wash'?'PW' : g==='Gates & Doors'?'GD' : g==='Janitorial'?'JN' : g==='Gutter Cleaning'?'GT' : 'WC'; }
 // Solar helpers: expected crew hours at the usual pace, and the job-size rate (Settings)
 function spHint(){ const u=(E?.units||[])[0]; const q=num(u?.qty)||0; if(!q) return 'Enter the number of panels.';
   const pph=num(S.est.spPph)||250, crew=q/pph, techs=(E.labor||[]).filter(r=>roleKind(r.role)!=='admin').length||2;
@@ -667,6 +709,8 @@ function newEstimate(sheet='WC'){
     equipment:T.equipment.map(m=>({desc:m[0], unit:m[1], qty:0, markup:E.equipMarkup})),
     misc:T.misc.map(m=>({desc:m[0], unit:m[1], qty:m[2], markup:m[3]})) };
   if(sheet==='JN'){ const e={ sheet, units:[{desc:T.unit.desc, qty:0, rate:0.13}], labor:[{role:'Administration', hours:0, rate:adminRate}], materials:[], taxRate:E.taxRate, rentals:[], equipment:[], misc:[], jn:{} }; jnSync(e); return e; }
+  if(sheet==='GT'){ const e={ sheet, units:[{desc:T.unit.desc, qty:0, rate:2}], labor:[{role:'Administration', hours:0.5, rate:adminRate}], materials:T.materials.map(matFromPreset), taxRate:E.taxRate, rentals:[],
+    equipment:T.equipment.map(m=>({desc:m[0], unit:m[1], qty:0, markup:E.equipMarkup, gtq:1})), misc:T.misc.map(m=>({desc:m[0], unit:m[1], qty:m[2], markup:m[3]})), gt:{} }; gtSync(e); return e; }
   if(sheet==='GD') return { sheet, labor:[{role:'Administration', hours:1, rate:adminRate},{role:expertRole()[0], hours:0, rate:T.bill, wage:T.wages.expert}],
     materials:[], taxRate:E.taxRate, rentals:[], equipment:[], misc:T.misc.map(m=>({desc:m[0], unit:m[1], qty:m[2], markup:m[3]})) };
   return { sheet:'WC', labor: E.labor.filter(r=>r[0]!=='Apprentice').map((r,i)=>({role:r[0], hours: r[0]==='Administration'?1:0, rate:r[1]})),
@@ -3040,7 +3084,7 @@ function renderEstInner(){
         <td><input data-e="labor.${i}.hours" type="number" step="any" inputmode="decimal" value="${esc(r.hours??'')}" aria-label="Administration hours"></td>
         <td><input class="in-bill" data-e="labor.${i}.rate" type="number" step="any" inputmode="decimal" value="${esc(r.rate??'')}" aria-label="Administration rate"></td>
         <td class="r num" id="et-labor-${i}"></td><td></td></tr>`).join('')}
-      </tbody></table></div>${SHEETS[E.sheet]?.unit?.tiers?`<div class="gpline" id="spHint" style="margin:6px 0 0">${spHint()}</div>`:''}${E.sheet==='JN'?jnHTML():''}<datalist id="unitRates">${(SHEETS[E.sheet]?.unit?.rates||[]).map(v=>`<option value="${v}">`).join('')}</datalist></section>
+      </tbody></table></div>${SHEETS[E.sheet]?.unit?.tiers?`<div class="gpline" id="spHint" style="margin:6px 0 0">${spHint()}</div>`:''}${E.sheet==='JN'?jnHTML():''}${E.sheet==='GT'?gtHTML():''}<datalist id="unitRates">${(SHEETS[E.sheet]?.unit?.rates||[]).map(v=>`<option value="${v}">`).join('')}</datalist></section>
     <section class="card"><h3>Crew (actual labor)</h3>
       <div class="note" style="margin:0 0 6px">Hours you expect × wage. Your cost, not the price.</div>
       <div class="tablewrap"><table class="et"><thead><tr><th>Role</th><th>Hours</th><th class="th-wage">Wage ($/hr)<span class="thsub">we pay the tech</span></th><th class="r">Wage cost</th><th></th></tr></thead><tbody>
@@ -3060,7 +3104,7 @@ function renderEstInner(){
       </tbody></table></div>
       <div class="toolbar" style="margin-top:8px"><button type="button" class="btn ghost small" data-eadd="labor">+ Labor line</button>${SHEETS[E.sheet]?.unit?'':'<button type="button" class="btn ghost small" data-eadd="units">+ Price by unit</button>'}<span class="note" style="margin:0"><span class="key-bill">Bill rate</span> is what the client pays per hour · <span class="key-wage">Wage</span> is what we pay the tech (blank = the role's wage in Settings). One line per tech.</span></div>
 `}
-      ${E.sheet==='JN'?'<div class="note" style="margin:6px 0 0">Hours come from the square feet, the nights a week and the cleaning pace above.</div>':`<details class="calcbox" ${CALC.open?'open':''}><summary>Hours calculator</summary>${calcHTML()}</details>`}
+      ${E.sheet==='JN'?'<div class="note" style="margin:6px 0 0">Hours come from the square feet, the nights a week and the cleaning pace above.</div>':E.sheet==='GT'?'<div class="note" style="margin:6px 0 0">Hours come from the linear feet, the height, the debris, the downspouts and the techs above (+ ½ hr a tech to set up and clean up).</div>':`<details class="calcbox" ${CALC.open?'open':''}><summary>Hours calculator</summary>${calcHTML()}</details>`}
     </section>
     ${SECS.map(([sec,title,help])=>`<details class="card costsec" data-sec="${sec}" ${secOpen(sec)?'open':''}><summary><h3>${title}</h3><span class="sectot num" id="st-${sec}">${secTotal(sec)}</span></summary><div class="note" style="margin:8px 0 6px">${help}</div>
       <div class="tablewrap"><table class="et"><thead><tr><th>Description</th><th>Unit cost</th><th>Qty${sec==='equipment'?' / days':''}</th><th>Markup %</th><th class="r">Total</th><th></th></tr></thead><tbody>${rowsHTML(sec)}</tbody></table></div>
@@ -3106,6 +3150,9 @@ function updateEstTotals(){
   if(E.sheet==='JN'){ E.labor.forEach((r,i)=>{ const el=document.querySelector(`#est [data-e="labor.${i}.hours"]`); if(r.jn && el && document.activeElement!==el) el.value=r.hours; });
     (E.misc||[]).forEach((r,i)=>{ const el=document.querySelector(`#est [data-e="misc.${i}.unit"]`); if(r.jn && el && document.activeElement!==el) el.value=r.unit; });
     const jh=$('#jnHint'); if(jh) jh.innerHTML=jnHint(); }
+  if(E.sheet==='GT'){ E.labor.forEach((r,i)=>{ const el=document.querySelector(`#est [data-e="labor.${i}.hours"]`); if(r.gt && el && document.activeElement!==el) el.value=r.hours; });
+    for(const sec of ['materials','equipment']) (E[sec]||[]).forEach((r,i)=>{ const el=document.querySelector(`#est [data-e="${sec}.${i}.qty"]`); if(el && document.activeElement!==el) el.value=r.qty??''; });
+    const gh=$('#gtHint'); if(gh) gh.innerHTML=gtHint(); }
   for(const [sec] of SECS){ (E[sec]||[]).forEach((r,i)=>{ const el=$(`#et-${sec}-${i}`); if(el) el.textContent=usd(n(r.unit)*n(r.qty)*(1+n(r.markup))); }); const st=$('#st-'+sec); if(st) st.innerHTML=secTotal(sec); }
   const rnd=Math.floor(c.total), floor=S.marginFloor, gpp=c.total?c.gp/c.total:null;
   const roles=Object.entries(c.byRole);
@@ -3262,7 +3309,8 @@ $('#est').addEventListener('input', e=>{
   const t=e.target;
   if(t.dataset.e){ const path=t.dataset.e.split('.'); let v=t.value; if(t.dataset.pct) v = v===''?'':(num(v)||0)/100;
     if(path[0]==='units' && path[2]==='rate' && SHEETS[E.sheet]?.unit?.tiers){ const u=E.units[+path[1]], hit=(S.est.spRates||[]).find(x=>num(x[1])===num(v)); u.tier=hit?hit[0]:''; const sel=document.querySelector(`[data-tier="${path[1]}"]`); if(sel) sel.value=u.tier; }
-    if(path.length===1) E[path[0]]=v; else E[path[0]][+path[1]][path[2]]=v; if(E.sheet==='JN' && path[0]==='units' && path[1]==='0') jnSync(E); updateEstTotals(); }
+    if(path.length===1) E[path[0]]=v; else E[path[0]][+path[1]][path[2]]=v; if(E.sheet==='JN' && path[0]==='units' && path[1]==='0') jnSync(E); if(E.sheet==='GT'){ if(path[0]==='materials' && /bag/i.test(E.materials[+path[1]]?.desc||'') && path[2]==='qty') (E.gt=E.gt||{}).autoBags=false; if(path[0]==='equipment' && path[2]==='qty') delete E.equipment[+path[1]].gtq; if(path[0]==='units' && path[1]==='0') gtSync(E); } updateEstTotals(); }
+  if(t.dataset.gt){ E.gt=E.gt||{}; E.gt[t.dataset.gt]=t.value; const n0=(E.labor||[]).length; gtSync(E); if((E.labor||[]).length!==n0) renderEst(); else updateEstTotals(); }
   if(t.dataset.jn){ E.jn=E.jn||{}; E.jn[t.dataset.jn]=t.value; const had=(E.units||[]).length; jnSync(E); if((E.units||[]).length!==had) renderEst(); else updateEstTotals(); }
   if(t.dataset.c && t.dataset.c!=='type'){ CALC[t.dataset.c]=t.value; const o=$('#calcOut'); if(o) o.innerHTML=calcOut().html; }
   if(t.dataset.r){ CALC.rent[t.dataset.r]=t.value; $('#rentOut').innerHTML=rentText(); }
@@ -3291,6 +3339,8 @@ $('#est').addEventListener('click', e=>{
   const t=e.target.closest('button'); if(!t) return;
   if(t.id==='estClose'){ closeEst(); return; }
   if(t.id==='jnRate'){ E.units[0].rate=+t.dataset.rate; renderEst(); return; }
+  if(t.id==='gtRate' || t.id==='gtRateLo'){ E.units[0].rate=+t.dataset.rate; renderEst(); return; }
+  if(t.dataset.gtc){ E.gt=E.gt||{}; E.gt[t.dataset.gtc]=t.dataset.gtc==='stories'?+t.dataset.v:t.dataset.v; if(t.dataset.gtc==='stories') delete E.gt.pace; gtSync(E); renderEst(); return; }
   if(t.id==='jnPRate'){ E.jn.porterRate=+t.dataset.rate; jnSync(E); renderEst(); return; }
   if(t.dataset.eadd){ const sec=t.dataset.eadd;
     if(sec==='labor'){ const r=expertRole(), T=SHEETS[E.sheet]||{}; E.labor.push(T.unit?{role:r[0],hours:0,rate:0,wage:sheetWage(T,r[0])}:T.bill?{role:r[0],hours:0,rate:T.bill,wage:sheetWage(T,r[0])}:{role:r[0],hours:0,rate:r[1]}); }
@@ -5290,7 +5340,13 @@ function renderSettings(){
       <label class="f">Janitor wage ($/hr, we pay)<input id="s-jnwage" type="number" step="any" value="${jnS().wage}" ${ro}></label>
       <label class="f">Janitorial: sq ft per cleaner-hour<input id="s-jnpace" type="number" step="any" value="${jnS().pace}" ${ro}></label>
       <label class="f">Janitorial supplies ($ per 1,000 sq ft / month)<input id="s-jnsup" type="number" step="any" value="${jnS().supplies}" ${ro}></label>
-      <label class="f">Day porter bill rate ($/hr)<input id="s-jnpor" type="number" step="any" value="${jnS().porterRate}" ${ro}></label></div>
+      <label class="f">Day porter bill rate ($/hr)<input id="s-jnpor" type="number" step="any" value="${jnS().porterRate}" ${ro}></label>
+      <label class="f">Gutters: linear ft per tech-hour, 1 story<input id="s-gtp1" type="number" step="any" value="${gtS().p1}" ${ro}></label>
+      <label class="f">Gutters: linear ft per tech-hour, 2 stories<input id="s-gtp2" type="number" step="any" value="${gtS().p2}" ${ro}></label>
+      <label class="f">Gutters: linear ft per tech-hour, 3+ stories<input id="s-gtp3" type="number" step="any" value="${gtS().p3}" ${ro}></label>
+      <label class="f">Gutters: minutes to flush a downspout<input id="s-gtsp" type="number" step="any" value="${gtS().spout}" ${ro}></label>
+      <label class="f">Gutters: usual rate, low ($ / linear ft)<input id="s-gtlo" type="number" step="any" value="${gtS().lo}" ${ro}></label>
+      <label class="f">Gutters: usual rate, high ($ / linear ft)<input id="s-gthi" type="number" step="any" value="${gtS().hi}" ${ro}></label></div>
 
     ${ta('s-clar','Standard clarifications', S.clarifications.map(c=>c.join(' | ')).join('\n'), 'Service | text. Use All for every proposal (except Gates &amp; Doors-only proposals, which get only their own). Used when a proposal\'s clarifications box is blank.')}
   </div>
@@ -5416,13 +5472,13 @@ $('#settingsBody').addEventListener('click', async e=>{
     const splitPair=l=>{ const i=l.indexOf('|'); return i<0?['',l.trim()]:[l.slice(0,i).trim(), l.slice(i+1).trim()]; };
     const est={ labor:L('s-labor').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim()); return [a, num(b)||0, num(c)||0]; }),
       materials:L('s-mat').map(l=>{ const [a,b,c,d,...e]=l.split('|').map(x=>x.trim()); const r=[a, num(b)||0]; if(c||d||e.length) r.push(c||'', d||'', e.join('|')||''); return r; }),
-      spPph:num($('#s-sppph').value)||250, jnWage:num($('#s-jnwage')?.value)||20, jnPace:num($('#s-jnpace')?.value)||4500, jnSupplies:num($('#s-jnsup')?.value)??5, jnPorterRate:num($('#s-jnpor')?.value)||40,
+      spPph:num($('#s-sppph').value)||250, jnWage:num($('#s-jnwage')?.value)||20, jnPace:num($('#s-jnpace')?.value)||4500, jnSupplies:num($('#s-jnsup')?.value)??5, jnPorterRate:num($('#s-jnpor')?.value)||40, gtPace1:num($('#s-gtp1')?.value)||120, gtPace2:num($('#s-gtp2')?.value)||80, gtPace3:num($('#s-gtp3')?.value)||50, gtSpoutMin:num($('#s-gtsp')?.value)??10, gtRateLo:num($('#s-gtlo')?.value)||1, gtRateHi:num($('#s-gthi')?.value)||3.5,
       gdTasks:L('s-gdtasks').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim().replace(/[$,]/g,'')); return [a, num(b)||0, num(c)||0]; }).filter(r=>r[0]),
       spRates:L('s-sprates').map(l=>{ const [a,b]=l.split('|').map(x=>x.trim()); return [a, num(String(b||'').replace('$',''))||0]; }).filter(r=>r[0]),
       matMarkup:(num($('#s-mm').value)||0)/100, taxRate:(num($('#s-tax').value)||0)/100, rentMarkup:(num($('#s-rm').value)||0)/100, equipMarkup:(num($('#s-em').value)||0)/100,
       rentalTax:(num($('#s-rtax').value)||0)/100, misc:S.est.misc, rentalDelivery:num($('#s-rdel').value)||0, rentalPickup:num($('#s-rpu').value)||0, rentalProtection:num($('#s-rpp').value)||0, rentalMisc:num($('#s-rmisc').value)||0, hoursPerDay:num($('#s-hpd').value)||8, targetMargin:(num($('#s-tgt').value)||45)/100, laborCaution:(num($('#s-lc').value)||45)/100, laborMax:Math.max(num($('#s-lm').value)||55, num($('#s-lc').value)||45)/100, burden:(num($('#s-burden').value)||0)/100 };
     const data={ ...S, est, holidays:L('s-hol').map(l=>{ const [a,b]=l.split('|').map(x=>x.trim()); return [a, b||'Holiday']; }).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[0])).sort((a,b)=>a[0].localeCompare(b[0])), services:L('s-svc'), priceBook:L('s-pb').map(l=>{ const [a,b,c,d2]=l.split('|').map(x=>x.trim()); return [a, num(String(b||'').replace(/[$,]/g,''))??'', c||'', d2||'']; }).filter(r=>r[0]), leadSources:L('s-src'), lostReasons:L('s-lost'), addOns:L('s-addons'), bdTemplates:($('#s-bdt')?.value||'').split(/\n-{3,}\n/).map(b=>b.trim()).filter(Boolean).map(b=>{ const l=b.split('\n'); return [l[0].trim(), (l[1]||'').trim(), l.slice(2).join('\n').trim()]; }).filter(t=>t[0]&&t[2]),
-      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true, jnClarSeeded:true, jnAgree:(()=>{ const v=L('s-jnagree').map(splitPair).filter(x=>x[1]); return v.length?v:JN_AGREE_DEF; })(), jnTerm:[$('#s-jnterm-h')?.value.trim()||JN_TERM_DEF[0], $('#s-jnterm')?.value.trim()||''], starters:Object.fromEntries(SVC_PICK.filter(x=>x[0]).map(([k])=>[k, document.querySelector(`[data-starter="${k}"]`)?.value??starterOf(k)])),
+      clarifications:L('s-clar').map(splitPair).map(([a,b])=>[a||'All',b]), terms:L('s-terms').map(splitPair), ack:$('#s-ack').value.trim(), gdClarSeeded:true, jnClarSeeded:true, gtClarSeeded:true, jnAgree:(()=>{ const v=L('s-jnagree').map(splitPair).filter(x=>x[1]); return v.length?v:JN_AGREE_DEF; })(), jnTerm:[$('#s-jnterm-h')?.value.trim()||JN_TERM_DEF[0], $('#s-jnterm')?.value.trim()||''], starters:Object.fromEntries(SVC_PICK.filter(x=>x[0]).map(([k])=>[k, document.querySelector(`[data-starter="${k}"]`)?.value??starterOf(k)])),
       frequencies:pair('s-freq',(n,v)=>[n,Number(v)||1]), clientTypes:pair('s-ct',(n,v)=>[n,(Number(v)||0)/100]),
       goals:L('s-goals').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim()); return [a, num(b), num(String(c||'').replace(/[$,]/g,''))]; }).filter(g=>g[0]),
       estTiers:pair('s-tiers',(a,b)=>[(Number(a)||0)/100,(Number(b)||0)/100]).sort((x,y)=>x[0]-y[0]),
@@ -6604,7 +6660,7 @@ document.addEventListener('click', e=>{ const t=e.target.closest && e.target.clo
 
 // ---------- data ----------
 async function loadTeam(){ const {data}=await sb.from('team_members').select('*').order('name'); TEAM=data||[]; }
-async function loadSettings(){ const {data}=await sb.from('settings').select('data').eq('id',1).maybeSingle(); S=Object.assign(structuredClone(DEFAULTS), data?.data||{}); S.est=Object.assign(structuredClone(DEFAULTS.est), S.est||{}); if(!S.jnClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Janitorial')) S.clarifications=[...(S.clarifications||[]), ...JN_CLAR]; S.jnClarSeeded=true; } if(!S.gdClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Gates & Doors')) S.clarifications=[...(S.clarifications||[]), ...GD_CLAR]; S.gdClarSeeded=true; } }
+async function loadSettings(){ const {data}=await sb.from('settings').select('data').eq('id',1).maybeSingle(); S=Object.assign(structuredClone(DEFAULTS), data?.data||{}); S.est=Object.assign(structuredClone(DEFAULTS.est), S.est||{}); if(!S.gtClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Gutter Cleaning')) S.clarifications=[...(S.clarifications||[]), ...GT_CLAR]; S.gtClarSeeded=true; } if(!S.jnClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Janitorial')) S.clarifications=[...(S.clarifications||[]), ...JN_CLAR]; S.jnClarSeeded=true; } if(!S.gdClarSeeded){ if(!(S.clarifications||[]).some(c=>c[0]==='Gates & Doors')) S.clarifications=[...(S.clarifications||[]), ...GD_CLAR]; S.gdClarSeeded=true; } }
 async function loadProposals(){
   const {data,error}=await sb.from('proposals').select('*').order('num',{ascending:false});
   if(error){ $('#asof').textContent='Could not load proposals: '+error.message; return; }

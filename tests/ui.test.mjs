@@ -2650,7 +2650,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(await pg.textContent('#jnHint'), /22\.2 cleaner-hours a night/);
   await pg.click('#jnRate'); await pg.waitForTimeout(150);
   const m = await pg.textContent('#estTot .mrow');
-  const mp = Number((m.match(/(\d+(?:\.\d+)?)%/) || [])[1]); assert.ok(mp >= 45, 'the suggested rate meets the 45% target: ' + m);
+  const mp = Number((m.match(/(\d+(?:\.\d+)?)%/) || [])[1]); assert.ok(mp >= 45 && mp < 46, 'the suggested rate meets the 45% target, not above it (12/7: supplies were counted twice): ' + m);
   await pg.fill('#est [data-jn="porterHrs"]', '8'); await pg.waitForTimeout(200);
   assert.ok(await pg.$('#est [data-e="units.1.qty"]'), 'day porter row added');
   assert.equal(await pg.$eval('#est [data-e="units.1.qty"]', e => e.value), '173.3', '8 h × 5 days × 4.33 weeks');
@@ -2667,7 +2667,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.addInitScript(() => { sessionStorage.clear(); });
   await pg.goto(BASE); await pg.waitForTimeout(900);
   await pg.click('#gNew'); await pg.click('#gMenu [data-gnew="proposal"]'); await pg.waitForSelector('dialog.svcpick', T);
-  assert.deepEqual(await pg.$$eval('dialog.svcpick [data-svc]', L => L.map(x => x.textContent.trim())), ['🪟Window cleaning', '💦Pressure washing', '☀️Solar panel cleaning', '🚪Gates & doors', '🧹Janitorial', '➕Multiple / other']);
+  assert.deepEqual(await pg.$$eval('dialog.svcpick [data-svc]', L => L.map(x => x.textContent.trim())), ['🪟Window cleaning', '💦Pressure washing', '☀️Solar panel cleaning', '🚪Gates & doors', '🧹Janitorial', '🍂Gutter cleaning', '➕Multiple / other']);
   await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
   assert.equal(await pg.$eval('[data-it="description"]', e => e.value), 'Janitorial service, 5 nights a week (Monday–Friday)', 'the line is just the title');
   assert.match(await pg.textContent('.jnrow'), /Scope of services[\s\S]*4 areas[\s\S]*client provides/, 'scope from the library, client supplies');
@@ -2740,6 +2740,40 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('dialog.svcpick [data-svc="Janitorial"]'); await pg.waitForSelector('[data-it="description"]', T);
   assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Janitorial service/);
   assert.equal(await pg.$eval('#f-client', e => e.value), 'Square Co');
+  await pg.close();
+}
+
+// 94. Arturo 12/7: Gutter cleaning — picked as a service, priced per linear ft ($1–$3.50 usual); hours from feet ÷ pace for the height × debris + downspouts; rate for the target margin
+{
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t94 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(() => sessionStorage.clear());
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="pipeline"]'); await pg.click('#newBtn'); await pg.waitForSelector('dialog.svcpick', T);
+  await pg.click('dialog.svcpick [data-svc="Gutter Cleaning"]'); await pg.waitForSelector('[data-it="description"]', T);
+  assert.match(await pg.$eval('[data-it="description"]', e => e.value), /^Gutter cleaning: clean out all gutters/);
+  await pg.click('[data-est="0"]'); await pg.waitForSelector('#estTot', T);
+  assert.equal(await pg.$eval('#estSheet', e => e.value), 'GT', 'a gutter line opens the gutter sheet');
+  assert.match(await pg.textContent('#gtHint'), /Enter the linear feet/);
+  await pg.fill('#est [data-e="units.0.qty"]', '400'); await pg.waitForTimeout(150);
+  await pg.click('#est [data-gtc="stories"][data-v="2"]'); await pg.waitForTimeout(150);
+  assert.ok(await pg.$('#est [data-gtc="stories"][data-v="2"].on'), '2 stories picked (green)');
+  await pg.fill('#est [data-gt="spouts"]', '6'); await pg.waitForTimeout(150);
+  // 400 ft ÷ 80 ft/hr = 5 + 6 downspouts × 10 min = 1 + ½ hr × 2 techs = 1 → 7 tech-hours, 3.5 each
+  const hrs = await pg.evaluate(() => [...document.querySelectorAll('#est [data-e$=".hours"]')].map(x => x.value));
+  assert.deepEqual(hrs.slice(1), ['3.5', '3.5'], 'two techs, 3.5 hrs each: ' + hrs);
+  assert.match(await pg.textContent('#gtHint'), /7 tech-hours/);
+  await pg.click('#est [data-gtc="cond"][data-v="heavy"]'); await pg.waitForTimeout(150);
+  assert.deepEqual((await pg.evaluate(() => [...document.querySelectorAll('#est [data-e$=".hours"]')].map(x => x.value))).slice(1), ['4.75', '4.75'], 'heavy debris × 1.5: 7.5 + 1 + 1 = 9.5');
+  assert.equal(await pg.$eval('#est [data-e="materials.0.qty"]', e => e.value), '1', 'one box of bags per 1,000 ft');
+  await pg.click('#gtRate'); await pg.waitForTimeout(150);
+  const rate = Number(await pg.$eval('#est [data-e="units.0.rate"]', e => e.value)); assert.ok(rate > 0, 'rate filled');
+  const m = await pg.textContent('#estTot .mrow'); const mp = Number((m.match(/(\d+(?:\.\d+)?)%/) || [])[1]); assert.ok(mp >= 45 && mp < 48, 'the suggested rate meets the 45% target, not far above it: ' + m);
+  // a tiny job: margin rate above the usual top → warning
+  await pg.fill('#est [data-e="units.0.qty"]', '40'); await pg.waitForTimeout(150);
+  assert.match(await pg.textContent('#gtHint'), /Above your usual \$3\.50/);
+  await pg.click('#est [data-gtc="stories"][data-v="3"]'); await pg.waitForTimeout(150);
+  assert.match(await pg.textContent('#gtHint'), /3\+ stories usually needs a lift/);
   await pg.close();
 }
 
