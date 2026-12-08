@@ -2777,6 +2777,19 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 95. Arturo 12/7: + New → Client works while a client's page is open (it did nothing: the list's + Client wasn't on screen)
+{
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t95 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(() => { sessionStorage.clear(); window.MOCK_CLIENTS = [{ id: 'c95', name: 'Creek Co', active: true, aliases: [], kind: 'Business' }]; });
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="clients"]'); await pg.waitForTimeout(300);
+  await pg.evaluate(() => [...document.querySelectorAll('#clientsBody [data-cl], #clientsBody tr')].find(x => /Creek Co/.test(x.textContent))?.click()); await pg.waitForSelector('#clProp', T);
+  await pg.click('#gNew'); await pg.click('[data-gnew="customer"]'); await pg.waitForTimeout(500);
+  assert.ok(await pg.$('dialog[open] input[name="name"]'), 'the New client form opens from a client page');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');

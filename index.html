@@ -1811,7 +1811,8 @@ async function newThing(k){
     drawDrawer(); const m=$('#dmsg'); if(m) m.textContent=k==='recurring'?'New recurring job: pick the client and property, describe the work and price per visit, then Save. It gets its job # and the schedule opens with a repeat.':'New job: pick the client and property, describe the work and price, then Save. It gets its job # and the schedule opens.';
     $('#f-client')?.focus(); return; }
   if(k==='event'){ const v=visitDraft(null, iso(today())); return visEdit(v); }
-  if(k==='customer'){ document.querySelector('#tabs [data-tab="clients"]')?.click(); setTimeout(()=>document.getElementById('clNew')?.click(), 50); }
+  if(k==='customer'){ CLSEL=null; CLTAB='profile';   // from an open client page the list (and its + Client) isn't on screen: go back to the list first (Arturo 12/7)
+    document.querySelector('#tabs [data-tab="clients"]')?.click(); renderClients(); setTimeout(()=>document.getElementById('clNew')?.click(), 50); }
 }
 $('#gNew').addEventListener('click', e=>{ e.stopPropagation(); const m=$('#gMenu'), open=m.hidden; $('#gres').hidden=true;
   m.innerHTML=newItems().map(([k,t,h])=>`<button type="button" data-gnew="${k}">${esc(t)} <small>${esc(h)}</small></button>`).join('') || '<div class="note" style="margin:6px">Nothing to create with your role.</div>';
