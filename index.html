@@ -3755,6 +3755,8 @@ const propLabel = p => p.name || String(p.address||'').split('\n')[0];
 const mgrOf = c => c && c.managed_by ? CL.find(x=>x.id===c.managed_by && x.active!==false) || null : null;
 const contactsFor = id => { const c=CL.find(x=>x.id===id), m=mgrOf(c); return [...contactsOf(id), ...(m?contactsOf(m.id):[])]; };
 const companyContact = c => (c && (contactsOf(c.id)[0] || (mgrOf(c) && contactsOf(mgrOf(c).id)[0]))) || null;
+// Arturo 12/8: a building run by a management company shows "c/o <manager>" under the client in BILL TO (proposal + change order PDFs)
+const coLine = p => { const c=(p.clientId && CL.find(x=>x.id===p.clientId)) || clientOf(p.client), m=mgrOf(c); return m && !/\bc\/o\b/i.test(p.client||'') ? 'c/o '+m.name : ''; };
 const managedBy = id => CL.filter(x=>x.managed_by===id && x.active!==false).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
 // ---------- the same client twice (Arturo 10/28: "101 Mission Street" and "CP Mission Owner, LLC") ----------
 // street without suite / unit / floor (same as the database's pfbs_street_key), so "101 Mission St., Suite 130" = "101 Mission Street"
@@ -4420,7 +4422,7 @@ async function makePdf(p, o={}){
   // bill to / site
   doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('BILL TO',51,184); doc.text('PROPERTY / JOB SITE',320,184);
   doc.setFont('helvetica','normal'); doc.setFontSize(11); doc.setTextColor(0);
-  const bill=[p.client,p.contactName,...String(p.billAddress||'').split('\n'),p.contactEmail,p.contactPhone].map(x=>(x||'').trim()).filter(Boolean);
+  const bill=[p.client,coLine(p),p.contactName,...String(p.billAddress||'').split('\n'),p.contactEmail,p.contactPhone].map(x=>(x||'').trim()).filter(Boolean);
   const site=(p.siteAddress?String(p.siteAddress).split('\n'):[p.property]).map(x=>(x||'').trim()).filter(Boolean);
   bill.forEach((t,i)=>doc.text(doc.splitTextToSize(t,255)[0],51,202+i*15)); site.forEach((t,i)=>doc.text(doc.splitTextToSize(t,240)[0],320,202+i*15));
   let y=202+Math.max(bill.length,site.length)*15+16;
@@ -4611,7 +4613,7 @@ async function makeCoPdf(p, co, o={preview:true}){
   doc.setDrawColor(...NAVY); doc.setLineWidth(1.5); doc.line(40,150,572,150);
   doc.setFontSize(7.5); doc.setTextColor(...NAVY); doc.text('BILL TO',51,172); doc.text('PROPERTY / JOB SITE',320,172);
   doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(0);
-  const bill=[p.client,p.contactName,...String(p.billAddress||'').split('\n'),p.contactEmail,p.contactPhone].map(x=>(x||'').trim()).filter(Boolean);
+  const bill=[p.client,coLine(p),p.contactName,...String(p.billAddress||'').split('\n'),p.contactEmail,p.contactPhone].map(x=>(x||'').trim()).filter(Boolean);
   const site=(p.siteAddress?String(p.siteAddress).split('\n'):[p.property]).map(x=>(x||'').trim()).filter(Boolean);
   bill.forEach((t,i)=>doc.text(t,51,188+i*13)); site.forEach((t,i)=>doc.text(doc.splitTextToSize(t,230)[0],320,188+i*13));
   let y=188+Math.max(bill.length,site.length)*13+18;

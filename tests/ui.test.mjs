@@ -2821,6 +2821,22 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 96. Arturo 12/8: a building run by a management company prints "c/o CBRE" under the client in BILL TO
+{
+  const pr = { num: 'PFBS-2960', sent_by: 'Arturo', client: 'One Post Owner LLC', client_id: 'cl-own', property: 'One Post', site_address: '1 Post St, San Francisco', contact_name: 'Rita Jones', contact_email: 'rita@example.com', status: 'Estimating', items: [{ type: 'Base', qty: 1, description: 'Exterior window cleaning', amount: 15000, frequency: 'Annual' }], amount: 15000 };
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t96 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(x => { sessionStorage.clear(); window.MOCK_EXTRA = [x]; window.MOCK_CLIENTS = [{ id: 'cl-mgr', name: 'CBRE', kind: 'Management company', active: true, aliases: [], managed_by: null }, { id: 'cl-own', name: 'One Post Owner LLC', kind: 'Business', active: true, aliases: [], managed_by: 'cl-mgr' }]; }, pr);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="pipeline"]'); await pg.waitForTimeout(200); await pg.evaluate(() => [...document.querySelectorAll('[data-f], [data-filter]')].find(x => /^All/.test(x.textContent.trim()))?.click()); await pg.waitForTimeout(200);
+  await pg.click('tr[data-id="PFBS-2960"]'); await pg.waitForSelector('#pdfD', T);
+  await pg.evaluate(() => { window.__txt = []; const J = window.jspdf.jsPDF; const W = function (...a) { const d = new J(...a), t = d.text.bind(d); d.text = (x, ...r) => { window.__txt.push([].concat(x).join('\n')); return t(x, ...r); }; return d; }; Object.assign(W, J); W.API = J.API; window.jspdf.jsPDF = W; });
+  await pg.click('#pdfD'); await pg.waitForSelector('dialog.pdfprev', T);
+  const txt = await pg.evaluate(() => window.__txt.join('\n'));
+  assert.match(txt, /BILL TO[\s\S]*One Post Owner LLC\nc\/o CBRE\nRita Jones/, 'c/o line under the client: ' + txt.slice(0, 400));
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
