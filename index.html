@@ -294,7 +294,7 @@ dialog.jnscope{width:min(980px,96vw);max-height:92vh;padding:0;display:flex;flex
 .jsbody{overflow:auto;padding:14px 16px;display:grid;gap:12px}.jssup,.jsarea,.jsadd{border:1px solid var(--line);border-radius:12px;padding:12px;background:#fff}.jssup{background:#fffbea;border-color:#f0d98c}.jssup h4,.jsadd h4{margin:0 0 8px}
 .jsopts{display:flex;gap:8px;flex-wrap:wrap}.jsopt{border:2px solid var(--line);border-radius:10px;background:#fff;padding:10px 12px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:220px}.jsopt small{color:var(--muted)}.jsopt.on{border-color:var(--navy);background:#eef3ff}.jsopt.sm{min-width:0;padding:8px 10px}
 .jsah{display:flex;gap:8px;align-items:center;margin:0 0 8px}.jsic{font-size:22px}.jsan{font-weight:700;flex:1;max-width:360px}.jstasks{display:grid;gap:6px;margin:0 0 8px}.jst{display:flex;gap:6px;align-items:center}.jst input{flex:1;min-width:0}
-.jsf{display:flex;gap:3px;flex-wrap:wrap}.jsfc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.gtrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.gtl{font-weight:600;min-width:64px;font-size:13px}.gtc small{opacity:.75;font-weight:400}.jsfc.on{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}.jsfc.on::before{content:'✓ '}.jsfc:not(.on):hover{border-color:var(--good);color:var(--good)}
+.jsf{display:flex;gap:3px;flex-wrap:wrap}.jsfc{border:1px solid var(--line);background:#fff;border-radius:999px;padding:4px 9px;font-size:12px;cursor:pointer;white-space:nowrap}.gtrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px}.gtl{font-weight:600;min-width:64px;font-size:13px}.gtc small{opacity:.75;font-weight:400}dialog.jrdlg{width:min(1180px,96vw);max-height:92vh}.jrgrid{display:grid;grid-template-columns:320px 1fr;gap:14px}@media(max-width:800px){.jrgrid{grid-template-columns:1fr}}.jrlist{max-height:64vh;overflow:auto;border:1px solid var(--line);border-radius:8px}.jrrow{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none}.jrrow.sel{background:#EEF2FB}.jrrow.me{border-left:4px solid var(--warn,#C47A00)}.jrme{color:#B05A00}.jrdet{min-width:0}.jrsteps{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:13px}.jrs{padding:3px 8px;border-radius:14px;border:1px solid var(--line);color:#888}.jrs.done{color:var(--good);border-color:var(--good)}.jrs.on{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}.jrar{color:#bbb}.jrthread{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow:auto;margin-bottom:6px}.jrmsg{background:#F4F5F8;border-radius:8px;padding:6px 10px;max-width:85%}.jrmsg.me{align-self:flex-end;background:#E7F3EC}.jrro small{color:#777}.jrn{background:#E8A33D;color:#000;border-radius:9px;padding:0 6px;margin-left:4px;font-weight:700}.jsfc.on{background:var(--good);border-color:var(--good);color:#fff;font-weight:700}.jsfc.on::before{content:'✓ '}.jsfc:not(.on):hover{border-color:var(--good);color:var(--good)}
 @media(max-width:700px){.jst{flex-wrap:wrap}.jst input{flex-basis:100%}}
 .svcgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:8px 0}.svcbtn{display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 8px;border:1px solid var(--line);border-radius:12px;background:#fff;font-weight:600;cursor:pointer}.svcbtn span{font-size:30px;line-height:1}.svcbtn:hover,.svcbtn:focus{border-color:var(--navy);background:#eef3ff}@media(max-width:600px){.svcgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .jnbox .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}@media(max-width:700px){.jnbox .grid3{grid-template-columns:1fr}}
@@ -324,7 +324,7 @@ td input,td select{padding:5px 8px}
     <div class="gsearch"><input type="search" id="gq" placeholder="Job #, proposal #, address, client…  ( / )" autocomplete="off" aria-label="Search everything"><div class="gpop" id="gres" hidden></div></div>
     <div id="offBar" class="offbar" hidden role="status"></div><div class="gnew"><button type="button" class="btn small gnewbtn" id="gNew" aria-haspopup="true" aria-expanded="false">+ New</button><div class="gpop gmenu" id="gMenu" hidden></div></div>
   </div>
-  <div class="who" id="who" hidden><span id="whoName"></span><a class="btn ghost small onbar" href="reports.html" id="rptLink" title="Service reports" hidden>Service reports</a><a class="btn ghost small onbar" href="hub.html" title="All PFBS apps">Apps</a><button class="btn ghost small onbar" id="fbBtn" title="Something confusing, broken or missing? Tell Arturo">Feedback</button><button class="btn ghost small onbar" id="mySign" title="Password and 6-digit code">My sign-in</button><button class="btn ghost small onbar" id="signOut">Sign out</button></div>
+  <div class="who" id="who" hidden><span id="whoName"></span><a class="btn ghost small onbar" href="reports.html" id="rptLink" title="Service reports" hidden>Service reports</a><a class="btn ghost small onbar" href="hub.html" title="All PFBS apps">Apps</a><button class="btn ghost small onbar" id="jrBtn" title="Ask the office for a job: client, property, scope, date">Job requests</button><button class="btn ghost small onbar" id="fbBtn" title="Something confusing, broken or missing? Tell Arturo">Feedback</button><button class="btn ghost small onbar" id="mySign" title="Password and 6-digit code">My sign-in</button><button class="btn ghost small onbar" id="signOut">Sign out</button></div>
 </div></header>
 
 <main>
@@ -875,6 +875,7 @@ async function openDrawer(id, opts={}){
   if(orig && OFF.get()[orig.num]) draft=fromRow({...toRow(orig), ...OFF.get()[orig.num].diff});   // changes made offline, not saved yet
   if(!orig && !newLead && opts.svc){ const it=draft.items[0]; it.description=starterOf(opts.svc); it.service=opts.svc; draft.service=opts.svc;
     if(opts.svc==='Janitorial'){ const sc=jnScopeOf(it); it.scope=sc||jnDefaultScope(); it.description=jnTitle(it)||'Janitorial service, 5 nights a week (Monday–Friday)'; it.supplies='client'; const m=(S.frequencies||[]).find(f=>f[0]==='Monthly') || (S.frequencies||[]).find(f=>/month/i.test(f[0])); if(m){ it.frequency=m[0]; draft.frequency=m[0]; } } }
+  if(!orig && opts.prefill){ for(const [k,v] of Object.entries(opts.prefill)) if(v) draft[k]=v; if(opts.scope && draft.items?.[0] && !opts.svc) draft.items[0].description=opts.scope; }   // from a job request
   hist=[]; fillClientBlanks(); drawDrawer();
   $('#scrim').hidden=false; $('#drawer').hidden=false; $('#closeD')?.focus();
   if(id && outcome(draft)==='Won' && isManager()) loadInvoices(id);
@@ -6623,6 +6624,7 @@ function todoGroups(){
   }
   if(['Owner','Admin'].includes(r)){
     add('Jobs to schedule', P.filter(p=>p.status==='Approved' && after(p.dateResolved) && !p.cancelledOn && !p.onHoldSince && !VIS.some(v=>v.num===p.num)).map(p=>prop(p, `approved ${fmtD(p.dateResolved)}`, 'bad')));
+    add('Job requests waiting on you', JR.filter(jrWaitMe).map(x=>({jr:x.id, cls:'warn', text:jrTitle(x), why:x.waiting_on==='office'?`from ${jrWho(x)}${x.want_date?' · wants '+fmtD(x.want_date):''}`:'the office answered'})));
     if(fbReader()) add('Feedback to read', FB.filter(x=>!x.done_at).map(x=>({fb:x.id, cls:'warn', text:`${x.by_name||x.by_email}: ${String(x.message).slice(0,70)}${x.message.length>70?'…':''}`, why:[x.page,x.num].filter(Boolean).join(' · ')})));
     if(spOn()) add('Jobs with no client folder', P.filter(p=>WON.includes(p.status) && p.status!=='Paid' && !p.cancelledOn && !SP.isLink(p.folderLink)).map(p=>({folder:p.num, cls:'warn', text:`${p.num} · ${p.client||''}${p.property?' · '+p.property:''}`, why:'pick its SharePoint folder once'})));
     add('Visits with no techs (next 2 weeks)', VIS.filter(v=>v.kind==='job' && v.status==='Scheduled' && !(v.techs||[]).length && v.visit_date>=td && v.visit_date<=in14).map(v=>({vis:v.id, cls:'bad', text:`${fmtD(v.visit_date)} · ${visLabel(v)}`, why:'pick the crew'})));
@@ -6655,10 +6657,11 @@ function renderTodo(){
   const n=G.reduce((s,g)=>s+g.items.length,0);
   slot.innerHTML=`<div class="card todo"><div class="toolbar" style="margin:0;justify-content:space-between"><h3 style="margin:0">My to-do <span class="c">${n}</span></h3><span class="note" style="margin:0">${hidden?`${hidden} hidden · <a href="#" data-tdunhide>show them again</a>`:''}${S.crmStart?`${hidden?' · ':''}counting from ${fmtD(S.crmStart)}`:''}</span></div>
     ${!n?'<div class="note" style="margin:6px 0 0">Nothing waiting on you. 👍</div>':`<div class="tdchips">${G.map(g=>`<button type="button" class="tdchip ${g.items.some(i=>i.cls==='bad')?'bad':g.items.some(i=>i.cls==='warn')?'warn':''}" data-tdg="${esc(g.title)}" aria-expanded="${TODO_OPENG.has(g.title)}">${esc(g.title)} <span class="c">${g.items.length}</span></button>`).join('')}</div>
-    ${G.filter(g=>TODO_OPENG.has(g.title)).map(g=>`<div class="tdg"><b>${esc(g.title)}</b>${g.items.map(it=>`<div class="tdrow"><a href="#" class="tdi ${it.cls}" ${it.open?`data-td-open="${esc(it.open)}"`:it.fb?`data-td-fb="${esc(it.fb)}"`:it.folder?`data-td-folder="${esc(it.folder)}"`:it.vis?`data-td-vis="${esc(it.vis)}"`:it.pros?`data-td-pros="${esc(it.pros)}"`:`data-td-go="${esc(it.go)}"`}><span>${esc(it.text)}</span><small>${esc(it.why||'')}</small></a><span class="tdact"><button type="button" class="btn ghost small" data-tdsnooze="${esc(tdKey(g,it))}" title="Hide for a week">Snooze</button><button type="button" class="btn ghost small" data-tdmine="${esc(tdKey(g,it))}" title="Hide it from my list">Not mine</button></span></div>`).join('')}</div>`).join('')}`}</div>`; }
-document.addEventListener('click', e=>{ const t=e.target.closest && e.target.closest('[data-tdg],[data-tdsnooze],[data-tdmine],[data-tdunhide],[data-td-open],[data-td-fb],[data-td-folder],[data-td-vis],[data-td-pros],[data-td-go]'); if(!t) return; e.preventDefault();
+    ${G.filter(g=>TODO_OPENG.has(g.title)).map(g=>`<div class="tdg"><b>${esc(g.title)}</b>${g.items.map(it=>`<div class="tdrow"><a href="#" class="tdi ${it.cls}" ${it.open?`data-td-open="${esc(it.open)}"`:it.fb?`data-td-fb="${esc(it.fb)}"`:it.jr?`data-td-jr="${esc(it.jr)}"`:it.folder?`data-td-folder="${esc(it.folder)}"`:it.vis?`data-td-vis="${esc(it.vis)}"`:it.pros?`data-td-pros="${esc(it.pros)}"`:`data-td-go="${esc(it.go)}"`}><span>${esc(it.text)}</span><small>${esc(it.why||'')}</small></a><span class="tdact"><button type="button" class="btn ghost small" data-tdsnooze="${esc(tdKey(g,it))}" title="Hide for a week">Snooze</button><button type="button" class="btn ghost small" data-tdmine="${esc(tdKey(g,it))}" title="Hide it from my list">Not mine</button></span></div>`).join('')}</div>`).join('')}`}</div>`; }
+document.addEventListener('click', e=>{ const t=e.target.closest && e.target.closest('[data-tdg],[data-tdsnooze],[data-tdmine],[data-tdunhide],[data-td-open],[data-td-fb],[data-td-jr],[data-td-folder],[data-td-vis],[data-td-pros],[data-td-go]'); if(!t) return; e.preventDefault();
   if(t.dataset.tdFolder) return pickFolderFor(t.dataset.tdFolder);
   if(t.dataset.tdFb) return openFeedback();
+  if(t.dataset.tdJr) return openJobRequests(+t.dataset.tdJr);
   if(t.dataset.tdg!=null){ const k=t.dataset.tdg; TODO_OPENG.has(k)?TODO_OPENG.delete(k):TODO_OPENG.add(k); renderTodo(); return; }
   if(t.dataset.tdsnooze){ tdSet(t.dataset.tdsnooze, addDays(iso(today()),7)); toast('Snoozed for a week'); renderTodo(); return; }
   if(t.dataset.tdmine){ tdSet(t.dataset.tdmine, 'mine'); toast('Hidden from your list'); renderTodo(); return; }
@@ -6716,6 +6719,7 @@ $('#codeForm').addEventListener('submit', async e=>{ e.preventDefault(); const e
 for(const id of ['#signOut','#signOut2']) $(id).addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });
 $('#mySign').addEventListener('click', ()=>mySignIn());
 $('#fbBtn').addEventListener('click', ()=>openFeedback());
+$('#jrBtn').addEventListener('click', ()=>openJobRequests());
 // ---- Feedback (update 036): anyone sends it from the page they're on (screen + open job filled in); Owner / Admin read it, reply and mark it done
 let FB=[], FBOK=true;
 const fbReader = () => ['Owner','Admin'].includes(role());
@@ -6746,6 +6750,98 @@ function openFeedback(){
       if(error) return toast(/relation|schema cache|does not exist/i.test(error.message)?'Feedback needs database update 036 in Supabase.':error.message);
       toast('Thanks! Sent.'); if(fbReader()){ await loadFeedback(); draw(); } else { d.close(); d.remove(); } } });
   d.showModal(); $('#fbMsg')?.focus(); }
+// ---- Job requests (update 046, Oscar 12/8): the scheduler asks with what he has (client, email, property, address, scope, wanted date, notes);
+// the office answers in the same request and links / makes the proposal / job; it shows on the to-do of whoever it's waiting on until it's done
+let JR=[], JROK=true;
+const jrOffice = () => ['Owner','Admin','Senior Estimator','Estimator'].includes(role());
+const jrWaitMe = x => !['Done','Cancelled'].includes(x.status) && ((x.waiting_on==='office' && jrOffice() && x.by_email!==me?.email) || (x.waiting_on==='requester' && x.by_email===me?.email));
+async function loadJobRequests(){ if(!me) return; const r=await sb.from('job_requests').select('*').order('at',{ascending:false}).limit(400); JROK=!r.error; JR=r.data||[]; jrBadge(); if(current()==='home') renderTodo?.(); }
+function jrBadge(){ const b=$('#jrBtn'); if(!b) return; const n=JR.filter(jrWaitMe).length; b.innerHTML=`Job requests${n?` <span class="jrn">${n}</span>`:''}`; b.hidden=!JROK && !jrOffice(); }
+const JR_STEPS=[['Requested','📝','Requested'],['Answered','💬','Answered'],['Linked','🔗','Job linked'],['Scheduled','📅','Scheduled'],['Done','✓','Done']];
+const jrStage = x => x.status==='Cancelled' ? 'Cancelled' : x.status==='Done' ? 'Done' : x.num && VIS.some(v=>v.num===x.num) ? 'Scheduled' : x.num ? 'Linked' : x.status;
+function jrSteps(x){ const st=jrStage(x); if(st==='Cancelled') return '<span class="pill bad">Cancelled</span>'; const k=JR_STEPS.findIndex(s=>s[0]===st);
+  return `<span class="jrsteps">${JR_STEPS.map((s,i)=>`<span class="jrs ${i<k?'done':i===k?'on':''}" title="${s[2]}">${s[1]} <small>${s[2]}</small></span>`).join('<span class="jrar">→</span>')}</span>`; }
+const jrWho = x => x.by_name || x.by_email;
+const jrTitle = x => [x.client, x.property].filter(Boolean).join(' · ') || 'Job request';
+function jrMailTo(x){ // who to let know: the office (Owner) when the requester writes, the requester when the office writes
+  if(x.by_email===me.email){ const o=TEAM.filter(t=>t.active!==false && t.role==='Owner' && t.email!==me.email).map(t=>t.email); return o.join(';'); }
+  return x.by_email; }
+function jrNotify(x, what){ const to=jrMailTo(x); if(!to) return;
+  const body=`${what}\n\n${jrTitle(x)}${x.address?'\n'+x.address:''}${x.want_date?'\nRequested date: '+fmtLong(x.want_date):''}${x.num?'\nJob: '+x.num:''}\n\nOpen it in the CRM: ${location.origin}${location.pathname} → Job requests`;
+  window.open(composeUrl('owa', to, '', `Job request: ${jrTitle(x)}`, body), '_blank', 'noopener'); }
+async function jrSave(id, patch, note){ const r=await sb.from('job_requests').update(patch).eq('id',id).select().single();
+  if(r.error){ toast(r.error.message); return null; } const i=JR.findIndex(x=>x.id===id); if(i>=0) JR[i]=r.data; jrBadge(); if(current()==='home') renderTodo?.(); if(note) toast(note); return r.data; }
+function openJobRequests(focus){
+  const d=document.createElement('dialog'); d.className='ask jrdlg'; let sel=focus??null, view='open', mode=focus==='new'?'new':'';
+  const list=()=>{ const L=JR.filter(x=>view==='done'?['Done','Cancelled'].includes(x.status):view==='me'?jrWaitMe(x):!['Done','Cancelled'].includes(x.status));
+    return `<div class="toolbar" style="gap:6px;margin:0 0 6px">${[['open','Open'],['me','Waiting on me'],['done','Done']].map(([k,l])=>`<button type="button" class="chip ${view===k?'on':''}" data-jrv="${k}">${l}${k==='me'?` (${JR.filter(jrWaitMe).length})`:''}</button>`).join('')}</div>
+      <div class="jrlist">${L.map(x=>`<a href="#" class="jrrow ${sel==x.id?'sel':''} ${jrWaitMe(x)?'me':''}" data-jrsel="${x.id}"><b>${esc(jrTitle(x))}</b><small>${esc(jrWho(x))} · ${new Date(x.at).toLocaleDateString('en-US',{month:'numeric',day:'numeric'})}${x.want_date?' · wants '+fmtD(x.want_date):''}${x.num?' · '+esc(x.num):''}</small><small>${jrWaitMe(x)?'<b class="jrme">Waiting on you</b>':x.waiting_on==='office'?'Waiting on the office':x.waiting_on==='requester'?'Waiting on '+esc(jrWho(x)):''}</small></a>`).join('')||'<div class="note">Nothing here.</div>'}</div>`; };
+  const form=(x={})=>`<div class="grid2">
+      <label class="f">Client<input data-jf="client" list="jrClients" value="${esc(x.client||'')}" placeholder="e.g. Charlie Booth / building owner"></label>
+      <label class="f">Client email<input data-jf="client_email" type="email" value="${esc(x.client_email||'')}"></label>
+      <label class="f">Property<input data-jf="property" value="${esc(x.property||'')}" placeholder="building name"></label>
+      <label class="f">Address<input data-jf="address" value="${esc(x.address||'')}"></label>
+      <label class="f full">Scope of work<textarea data-jf="scope" rows="3" placeholder="e.g. Lobby windows, interior and exterior">${esc(x.scope||'')}</textarea></label>
+      <label class="f">Requested service date<input data-jf="want_date" type="date" value="${esc(x.want_date||'')}"></label>
+      <label class="f">Additional notes<input data-jf="notes" value="${esc(x.notes||'')}"></label></div>
+    <datalist id="jrClients">${CL.filter(c=>c.active!==false).map(c=>`<option value="${esc(c.name)}">`).join('')}</datalist>`;
+  const read=()=>{ const o={}; d.querySelectorAll('[data-jf]').forEach(el=>{ o[el.dataset.jf]=el.value.trim()||null; }); return o; };
+  const jobOpts=x=>{ const k=norm([x.client,x.property,x.address].filter(Boolean).join(' ')), sc=p=>[p.client,p.property,p.siteAddress].filter(Boolean).some(t=>norm(t)&&k.includes(norm(t).slice(0,12)))?0:1;
+    return [...P].filter(p=>!['Declined','Expired','Withdrawn'].includes(p.status)).sort((a,b)=>sc(a)-sc(b)||String(b.num).localeCompare(String(a.num))).slice(0,300)
+      .map(p=>`<option value="${esc(p.num)}">${esc([p.client,p.property,p.status,p.hcpJob?'Job #'+p.hcpJob:''].filter(Boolean).join(' · '))}</option>`).join(''); };
+  const detail=()=>{ const x=JR.find(r=>r.id==sel); if(!x) return '<div class="note" style="margin-top:30px">Pick a request on the left, or start a new one.</div>';
+    const office=jrOffice(), mine=x.by_email===me.email, open=!['Done','Cancelled'].includes(x.status), canEdit=open&&(office||mine), job=x.num&&P.find(p=>p.num===x.num);
+    return `<div class="toolbar" style="justify-content:space-between;align-items:flex-start;margin:0"><div><h3 style="margin:0">${esc(jrTitle(x))}</h3><div class="note" style="margin:2px 0 0">Asked by ${esc(jrWho(x))} on ${new Date(x.at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</div></div>${jrSteps(x)}</div>
+      ${canEdit?form(x):`<div class="grid2 jrro">${[['Client',x.client],['Client email',x.client_email],['Property',x.property],['Address',x.address],['Scope of work',x.scope],['Requested service date',x.want_date?fmtLong(x.want_date):''],['Notes',x.notes]].map(([l,v])=>`<div><small>${l}</small><div>${esc(v||'—')}</div></div>`).join('')}</div>`}
+      ${canEdit?`<div class="toolbar" style="margin:6px 0 0"><button type="button" class="btn ghost small" data-jra="save">Save changes</button></div>`:''}
+      <fieldset style="margin-top:10px"><legend>Proposal / job</legend>
+        ${job?`<div class="toolbar" style="gap:8px;align-items:center"><b>${esc(job.num)}</b><span>${esc([job.client,job.property].filter(Boolean).join(' · '))}</span><span class="pill ${pillClass(job.status)}">${esc(job.status)}</span>${job.hcpJob?`<span>Job #${esc(job.hcpJob)}</span>`:''}
+            <button type="button" class="btn small" data-jra="openjob">${outcome(job)==='Won'?(VIS.some(v=>v.num===job.num)?'Open job':'📅 Open job to schedule'):'Open proposal'}</button>${office&&open?`<button type="button" class="btn ghost small" data-jra="unlink">Unlink</button>`:''}</div>`
+          : x.num?`<div>Linked to <b>${esc(x.num)}</b> (you can't open it with your login).</div>`
+          : office&&open?`<div class="toolbar" style="gap:6px"><input id="jrNum" list="jrJobs" placeholder="Proposal # (PFBS-…) or pick" style="min-width:260px"><datalist id="jrJobs">${jobOpts(x)}</datalist><button type="button" class="btn small" data-jra="link">🔗 Link</button><span class="note" style="margin:0">or</span><button type="button" class="btn ghost small" data-jra="newprop">+ Start a proposal from this</button></div>`
+          : '<div class="note" style="margin:0">The office links the proposal / job here, so you can open it and schedule it.</div>'}
+      </fieldset>
+      <fieldset><legend>Messages</legend><div class="jrthread">${(x.thread||[]).map(m=>`<div class="jrmsg ${m.by===me.name?'me':''}"><small>${esc(m.by)} · ${new Date(m.at).toLocaleString('en-US',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'})}</small><div>${esc(m.text)}</div></div>`).join('')||'<div class="note" style="margin:0">No messages yet.</div>'}</div>
+        ${open?`<textarea id="jrMsg" rows="2" placeholder="${office&&!mine?'Answer, ask for what\'s missing, or say what you did':'Add details or ask a question'}"></textarea>
+        <div class="toolbar" style="justify-content:space-between;margin-top:6px"><label style="font-size:13px"><input type="checkbox" id="jrMail" checked> Also open an Outlook email to let ${mine?'the office':esc(jrWho(x))} know</label><button type="button" class="btn small" data-jra="reply">Send</button></div>`:''}</fieldset>
+      <div class="toolbar" style="gap:6px;margin-top:8px">${open?`<button type="button" class="btn small" data-jra="done">✓ Done (on the schedule)</button><button type="button" class="btn ghost small" data-jra="cancel">Cancel request</button>`:`<button type="button" class="btn ghost small" data-jra="reopen">Reopen</button>`}</div>`; };
+  const draw=()=>{ d.innerHTML=`<div class="toolbar" style="justify-content:space-between;margin:0 0 8px"><h3 style="margin:0">📋 Job requests</h3><span><button type="button" class="btn small" data-jra="new">+ New request</button> <button type="button" class="btn ghost small" data-jra="x">Close</button></span></div>
+    ${JROK?`<div class="jrgrid"><div>${list()}</div><div class="jrdet">${mode==='new'?`<h3 style="margin:0 0 4px">New job request</h3><div class="note" style="margin:0 0 6px">Type what you have. The office fills in the rest (proposal, pricing, job #).</div>${form()}
+      <div class="toolbar" style="justify-content:space-between;margin-top:8px"><label style="font-size:13px"><input type="checkbox" id="jrMail" checked> Also open an Outlook email to let the office know</label><span><button type="button" class="btn ghost small" data-jra="cancelnew">Cancel</button> <button type="button" class="btn small" data-jra="send">Send request</button></span></div>`:detail()}</div></div>`
+      :'<div class="note">Job requests need database update 046 in Supabase (SQL Editor → run sql/046_job_requests.sql).</div>'}`; };
+  if(focus && focus!=='new') sel=focus; draw(); document.body.appendChild(d);
+  const close=()=>{ d.close(); d.remove(); };
+  d.addEventListener('cancel', e=>{ e.preventDefault(); close(); });
+  d.addEventListener('click', async e=>{ const v=e.target.closest('[data-jrv]'); if(v){ view=v.dataset.jrv; draw(); return; }
+    const s=e.target.closest('[data-jrsel]'); if(s){ e.preventDefault(); sel=+s.dataset.jrsel; mode=''; draw(); return; }
+    const a=e.target.closest('[data-jra]')?.dataset.jra; if(!a) return; const x=JR.find(r=>r.id==sel);
+    if(a==='x') return close();
+    if(a==='new'){ mode='new'; draw(); d.querySelector('[data-jf="client"]')?.focus(); return; }
+    if(a==='cancelnew'){ mode=''; draw(); return; }
+    if(a==='send'){ const o=read(); if(!o.client && !o.property && !o.address){ toast('Type at least the client, the property or the address.'); return; }
+      if(!o.scope){ toast('What work do they want? (Scope of work)'); d.querySelector('[data-jf="scope"]')?.focus(); return; }
+      const r=await sb.from('job_requests').insert({...o, waiting_on:'office'}).select().single();
+      if(r.error) return toast(/relation|schema cache|does not exist/i.test(r.error.message)?'Job requests need database update 046 in Supabase.':r.error.message);
+      JR.unshift(r.data); sel=r.data.id; mode=''; jrBadge(); if(d.querySelector('#jrMail')?.checked) jrNotify(r.data, `${me.name} sent a job request.`);
+      toast('Request sent'); draw(); return; }
+    if(!x) return;
+    if(a==='save'){ const o=read(); if(await jrSave(x.id, o, 'Saved')) draw(); return; }
+    if(a==='reply'){ const t=$('#jrMsg').value.trim(); if(!t) return $('#jrMsg').focus(); const mine=x.by_email===me.email, mail=$('#jrMail')?.checked;
+      const y=await jrSave(x.id, {thread:[...(x.thread||[]), {at:new Date().toISOString(), by:me.name, text:t}], waiting_on: mine?'office':'requester', status: !mine&&x.status==='Requested'?'Answered':x.status});
+      if(y){ if(mail) jrNotify(y, `${me.name}: ${t}`); draw(); } return; }
+    if(a==='link'){ const num=($('#jrNum').value.match(/PFBS-?\d+/i)?.[0]||'').toUpperCase().replace(/^PFBS-?/,'PFBS-'); const p=P.find(q=>q.num===num);
+      if(!p){ toast('Pick a proposal from the list (PFBS-…).'); return; }
+      const y=await jrSave(x.id, {num:p.num, status:'Linked', waiting_on:'requester', thread:[...(x.thread||[]), {at:new Date().toISOString(), by:me.name, text:`Linked to ${p.num}${p.hcpJob?' (Job #'+p.hcpJob+')':''}${outcome(p)==='Won'?': ready to schedule.':': '+p.status+'.'}`}]}, `Linked to ${p.num}`);
+      if(y){ if($('#jrMail')?.checked) jrNotify(y, `Linked to ${p.num}${outcome(p)==='Won'?': you can schedule it now.':'.'}`); draw(); } return; }
+    if(a==='unlink'){ if(await jrSave(x.id, {num:null, status:'Answered'})) draw(); return; }
+    if(a==='openjob'){ close(); openDrawer(x.num); return; }
+    if(a==='newprop'){ close(); const svc=await pickService(); if(svc==null) return;
+      await openDrawer(null, {svc, prefill:{client:x.client||'', contactEmail:x.client_email||'', property:x.property||'', siteAddress:x.address||'', notes:[x.scope&&'Requested: '+x.scope, x.want_date&&'Wanted date: '+fmtLong(x.want_date), x.notes].filter(Boolean).join('\n')}, scope:x.scope});
+      toast('Save the proposal, then link it in Job requests.'); return; }
+    if(a==='done'){ if(await jrSave(x.id, {status:'Done'}, 'Done')) draw(); return; }
+    if(a==='cancel'){ if(!confirm('Cancel this request? It stays in Done, nothing is deleted.')) return; if(await jrSave(x.id, {status:'Cancelled'}, 'Cancelled')) draw(); return; }
+    if(a==='reopen'){ if(await jrSave(x.id, {status:x.num?'Linked':'Answered', waiting_on:'office'}, 'Reopened')) draw(); return; } });
+  d.showModal(); loadJobRequests().then(()=>{ if(d.open && mode!=='new') draw(); }); }
 // My sign-in: change the password; turn the 6-digit code on (or off, unless your role must use it)
 async function mySignIn(){
   const fs=(await MFA.factors(sb)).filter(f=>f.status==='verified'), st=await MFA.status(sb), must=!!st?.required || (S.mfaRoles||[]).includes(role());
@@ -6829,7 +6925,7 @@ async function start(session){
   for(const x of document.querySelectorAll('#tabs [data-tab]')) x.setAttribute('aria-selected', x.dataset.tab===startTab); show(startTab);
   if(startTab===last){ try{ CLSEL=sessionStorage.getItem('pfbs.client')||null; CLTAB=sessionStorage.getItem('pfbs.cltab')||'profile'; }catch(_){} }
   let reopen=''; try{ reopen=sessionStorage.getItem('pfbs.open')||''; }catch(_){}
-  await loadProposals(); if(reopen && P.some(p=>p.num===reopen)) openDrawer(reopen); OFF.bar(); OFF.flush(); loadFeedback(); loadProspects(); loadPayouts(); loadPendingReports(); loadClients(); loadSchedule(); loadMoney(); loadKits(); sb.rpc('crm_job_numbers').then(r=>{ JOBNO_ON=!r.error && r.data===true; }); if(isManager()) loadOpenInvoices();
+  await loadProposals(); if(reopen && P.some(p=>p.num===reopen)) openDrawer(reopen); OFF.bar(); OFF.flush(); loadFeedback(); loadJobRequests(); setInterval(()=>loadJobRequests(), 120000); loadProspects(); loadPayouts(); loadPendingReports(); loadClients(); loadSchedule(); loadMoney(); loadKits(); sb.rpc('crm_job_numbers').then(r=>{ JOBNO_ON=!r.error && r.data===true; }); if(isManager()) loadOpenInvoices();
   window.addEventListener('focus', ()=>{ clearTimeout(start.f); start.f=setTimeout(loadPendingReports, 300); });
   sb.channel('pfbs-live')
     .on('postgres_changes',{event:'*',schema:'public',table:'proposals'},()=>{ clearTimeout(start.t); start.t=setTimeout(()=>{ loadProposals(); loadPendingReports(); },400); })

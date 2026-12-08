@@ -574,3 +574,25 @@ console.log(`db: all ${files.length} updates ran twice; service report checks pa
   await db.exec(`reset role;`);
   console.log('db: admin edits the crew passed');
 }
+// 046: job requests — the Admin (scheduler) asks, the owner answers and links the job; a BD rep only sees their own; nothing is deleted
+{
+  const q1 = async s => (await db.query(s)).rows[0];
+  const as = (sub, email) => db.exec(`reset role; select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000000${sub}","email":"${email}"}',false); set role authenticated;`);
+  await db.exec(`reset role; insert into team_members(email,name,role) values ('bd@x.com','Test BD','BD Rep') on conflict (email) do update set role='BD Rep';`);
+  await as(3, 'adm@x.com');
+  const r = await q1(`insert into job_requests(client, property, scope, want_date) values ('Charlie Booth','Booth Tower','Lobby windows','2026-12-18') returning *`);
+  assert.deepEqual([r.by_email, r.by_name, r.status, r.waiting_on], ['adm@x.com', 'Test Admin', 'Requested', 'office']);
+  await as(1, 'aperez@pfbuildingservices.com');
+  await db.query(`update job_requests set num = 'PFBS-0001', status = 'Linked', waiting_on = 'requester', by_email = 'someone@else.com' where id = ${r.id}`);
+  let x = await q1(`select * from job_requests where id = ${r.id}`);
+  assert.deepEqual([x.status, x.by_email, x.updated_by], ['Linked', 'adm@x.com', 'Arturo'], 'who asked never changes; who answered is stamped');
+  await db.query(`update job_requests set status = 'Done' where id = ${r.id}`);
+  x = await q1(`select * from job_requests where id = ${r.id}`); assert.ok(x.done_at); assert.equal(x.waiting_on, 'none');
+  await assert.rejects(db.query(`delete from job_requests where id = ${r.id}`), /permission|denied/, 'nothing is deleted');
+  await as(4, 'bd@x.com');
+  assert.equal((await q1(`select count(*)::int c from job_requests`)).c, 0, "a BD rep doesn't see other people's requests");
+  await db.query(`insert into job_requests(client, scope) values ('BD Client','Windows')`);
+  assert.equal((await q1(`select count(*)::int c from job_requests`)).c, 1, 'but sees their own');
+  await db.exec(`reset role;`);
+  console.log('db: job requests passed');
+}

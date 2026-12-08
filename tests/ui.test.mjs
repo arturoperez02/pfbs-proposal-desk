@@ -2837,6 +2837,42 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 97. Oscar 12/8: Job requests — the scheduler asks with what he has; the office answers, links the proposal / job, both see what's waiting on them
+{
+  const mk = async email => { const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t97 ' + e.message));
+    await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+    await pg.addInitScript(() => { sessionStorage.clear(); window.__open = []; window.open = (u) => { window.__open.push(String(u)); return null; }; });
+    await pg.goto(BASE + (email ? '?u=' + email : '')); await pg.waitForSelector('#whoName', { state: 'visible', ...T }); return pg; };
+  // Oscar sends one
+  let pg = await mk('o@x.com');
+  await pg.click('#jrBtn'); await pg.waitForSelector('dialog.jrdlg', T); await pg.click('dialog.jrdlg [data-jra="new"]');
+  await pg.fill('[data-jf="client"]', 'Charlie Booth'); await pg.fill('[data-jf="client_email"]', 'charlie@example.com'); await pg.fill('[data-jf="property"]', 'Booth Tower');
+  await pg.fill('[data-jf="address"]', '5 Test Ave, Oakland'); await pg.fill('[data-jf="want_date"]', '2026-12-18');
+  await pg.click('dialog.jrdlg [data-jra="send"]'); await pg.waitForTimeout(200); assert.match(await pg.textContent('#toast'), /Scope of work/, 'scope is needed');
+  await pg.fill('[data-jf="scope"]', 'Lobby windows, inside and out'); await pg.click('dialog.jrdlg [data-jra="send"]'); await pg.waitForTimeout(300);
+  let jr = await pg.evaluate(() => DBX.job_requests);
+  assert.equal(jr.length, 1); assert.deepEqual([jr[0].client, jr[0].scope, jr[0].want_date, jr[0].waiting_on], ['Charlie Booth', 'Lobby windows, inside and out', '2026-12-18', 'office']);
+  assert.match((await pg.evaluate(() => window.__open))[0] || '', /outlook\.office\.com.*aperez%40pfbuildingservices\.com.*Job%20request/, 'Outlook email to the owner');
+  assert.match(await pg.textContent('dialog.jrdlg'), /📝 Requested/);
+  const row = jr[0]; await pg.close();
+  // Arturo sees it waiting on him, answers, links the proposal
+  pg = await mk('');
+  await pg.evaluate(r => { DBX.job_requests.push(r); }, row);
+  await pg.click('#jrBtn'); await pg.waitForSelector('dialog.jrdlg', T); await pg.waitForTimeout(300);
+  assert.match(await pg.textContent('#jrBtn'), /Job requests\s*1/, 'badge counts what waits on me');
+  await pg.click('dialog.jrdlg [data-jrsel="1"]'); assert.match(await pg.textContent('dialog.jrdlg .jrlist'), /Waiting on you/);
+  await pg.fill('#jrNum', 'PFBS-0772'); await pg.click('dialog.jrdlg [data-jra="link"]'); await pg.waitForTimeout(300);
+  jr = await pg.evaluate(() => DBX.job_requests[0]);
+  assert.deepEqual([jr.num, jr.status, jr.waiting_on], ['PFBS-0772', 'Linked', 'requester']); assert.match(jr.thread.at(-1).text, /Linked to PFBS-0772/);
+  assert.match(await pg.textContent('dialog.jrdlg'), /🔗 Job linked/); assert.ok(await pg.$('dialog.jrdlg [data-jra="openjob"]'), 'open the job from the request');
+  await pg.fill('#jrMsg', 'Price is in the proposal, go ahead'); await pg.click('dialog.jrdlg [data-jra="reply"]'); await pg.waitForTimeout(300);
+  assert.equal((await pg.evaluate(() => DBX.job_requests[0].thread)).at(-1).text, 'Price is in the proposal, go ahead');
+  assert.match((await pg.evaluate(() => window.__open)).at(-1), /o%40x\.com/, 'emails Oscar back');
+  await pg.click('dialog.jrdlg [data-jra="done"]'); await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => DBX.job_requests[0].status), 'Done');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');
