@@ -335,7 +335,8 @@ td input,td select{padding:5px 8px}
       <form id="pwForm" class="pwform"><label class="f">Work email<input type="email" id="loginEmail" placeholder="you@pfbuildingservices.com" required autocomplete="username"></label>
         <label class="f">Password<input type="password" id="loginPw" required autocomplete="current-password"></label><button class="btn" type="submit">Sign in</button></form>
       <p class="sub" id="loginMsg" aria-live="polite"></p>
-      <p class="sub" style="margin-top:14px"><b>First time here, or forgot your password?</b> <button type="button" class="btn ghost small" id="linkBtn">Email me a link</button><br>Click the link in the email, then create your password.</p>
+      <p class="sub" style="margin-top:14px"><b>First time here, or forgot your password?</b> <button type="button" class="btn ghost small" id="linkBtn">Email me a sign-in code</button><br>Type the code from the email (or click its link), then create your password.</p>
+      <form id="codeForm" class="pwform"><label class="f">Already have a code? Type your email above and the code here<input id="loginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="6-digit code" required></label><button class="btn" type="submit">Sign in with the code</button></form>
     </div>
   </section>
 
@@ -5267,7 +5268,7 @@ function renderSettings(){
       <span style="display:block;margin-top:6px"><b>Must also use the 6-digit code:</b> ${['Owner','Admin','Senior Estimator','Estimator','BD Rep','Accountant'].map(r=>`<label style="margin-right:12px;white-space:nowrap"><input type="checkbox" data-mfarole="${r}" ${(S.mfaRoles||[]).includes(r)?'checked':''} ${owner?'':'disabled'}> ${r}</label>`).join('')}</span>
       <span style="display:block;margin-top:4px">They set it up the next time they sign in. Needs database update 035; anyone can also turn it on for themselves under <b>My sign-in</b>.</span></div>
     <div class="tablewrap"><table><thead><tr><th>Name</th><th>Microsoft 365 email</th><th>Role</th><th>Active</th>${owner?'<th></th>':''}</tr></thead><tbody id="teamRows">
-    ${TEAM.map(t=>`<tr style="cursor:default" data-email="${esc(t.email)}"><td>${esc(t.name)}</td><td>${esc(t.email)}</td><td>${owner&&t.email!==me.email?`<select data-team="role" aria-label="Role for ${esc(t.name)}">${ROLES.map(r=>`<option ${r===t.role?'selected':''}>${r}</option>`).join('')}</select>`:esc(t.role)}</td><td>${owner&&t.email!==me.email?`<input type="checkbox" data-team="active" ${t.active?'checked':''} aria-label="Active">`:(t.active?'Yes':'No')}</td>${owner?`<td>${t.email!==me.email?`<button type="button" class="btn ghost small" data-mfareset="${esc(t.email)}" title="Lost or new phone: they set the code up again at their next sign-in">Reset 6-digit code</button>`:''}</td>`:''}</tr>`).join('')}
+    ${TEAM.map(t=>`<tr style="cursor:default" data-email="${esc(t.email)}"><td>${esc(t.name)}</td><td>${esc(t.email)}</td><td>${owner&&t.email!==me.email?`<select data-team="role" aria-label="Role for ${esc(t.name)}">${ROLES.map(r=>`<option ${r===t.role?'selected':''}>${r}</option>`).join('')}</select>`:esc(t.role)}</td><td>${owner&&t.email!==me.email?`<input type="checkbox" data-team="active" ${t.active?'checked':''} aria-label="Active">`:(t.active?'Yes':'No')}</td>${owner?`<td>${t.email!==me.email?`<button type="button" class="btn ghost small" data-teammail="${esc(t.email)}" title="Emails them a sign-in code + link; they type the code on the sign-in page and create a password">✉ Send sign-in email</button> <button type="button" class="btn ghost small" data-mfareset="${esc(t.email)}" title="Lost or new phone: they set the code up again at their next sign-in">Reset 6-digit code</button>`:''}</td>`:''}</tr>`).join('')}
     ${owner?`<tr style="cursor:default"><td><input id="nt-name" placeholder="Name" aria-label="New member name"></td><td><input id="nt-email" type="email" placeholder="name@pfbuildingservices.com" aria-label="New member email"></td><td><select id="nt-role" aria-label="New member role">${ROLES.filter(r=>r!=='Owner').map(r=>`<option>${r}</option>`).join('')}</select></td><td></td><td><button class="btn small" id="addMember">Add</button></td></tr>`:''}
     </tbody></table></div>
     <div class="note">Only people listed here can sign in. Turning someone off removes their access right away. Estimators see only their own proposals; BD reps see only proposals credited to them.</div></div>
@@ -5465,7 +5466,9 @@ $('#settingsBody').addEventListener('click', async e=>{
     const name=$('#nt-name').value.trim(), email=$('#nt-email').value.trim().toLowerCase(), r=$('#nt-role').value;
     if(!name||!email){ toast('Add a name and email.'); return; }
     const {error}=await sb.from('team_members').insert({name,email,role:r});
-    if(error){ toast(error.message); return; } toast(`Added ${name}`); await loadTeam(); renderSettings();
+    if(error){ toast(error.message); return; } await loadTeam(); renderSettings();
+    const m=await otpEmail(email, location.origin+location.pathname+'?setpw=1');   // Arturo 12/7: adding someone sends their sign-in email right away
+    toast(m.error?`Added ${name}. The sign-in email didn't go out: ${otpErr(m.error.message)} Use ✉ Send sign-in email later.`:`Added ${name} and emailed them a sign-in code. They open apps.pfbservices.com, type their email and the code, then create a password.`);
   }
   if(e.target.id==='saveS'){
     const L=id=>$('#'+id).value.split('\n').map(s=>s.trim()).filter(Boolean);
@@ -6681,10 +6684,22 @@ $('#pwForm').addEventListener('submit', async e=>{ e.preventDefault(); $('#login
   const {error}=await sb.auth.signInWithPassword({email:$('#loginEmail').value.trim().toLowerCase(), password:$('#loginPw').value});
   $('#loginMsg').textContent = error ? (/invalid/i.test(error.message)?'Wrong email or password. First time, or forgot it? Use "Email me a link" below.':error.message) : ''; });
 // first time / forgot password: an emailed link signs them in, then they create a password (?setpw=1)
+// Arturo 12/7 (Yesenia couldn't create a password): the email has a 6-digit code to type here, so Outlook opening / scanning the link first can't use it up,
+// and it works on any device; the link still works too. Any first sign-in by email (code, link, invite) asks for a password next (start → firstPw).
+const otpEmail = (email, redirect) => sb.auth.signInWithOtp({email, options:{shouldCreateUser:true, emailRedirectTo:redirect||location.origin+location.pathname+'?setpw=1'}});
+const otpErr = m => /rate|limit|security purposes/i.test(m||'') ? 'Too many emails were sent in the last hour (the free email sender in Supabase only sends a few an hour). Wait a bit and try again.' : m;
 $('#linkBtn').addEventListener('click', async ()=>{ const email=$('#loginEmail').value.trim().toLowerCase(); if(!email.includes('@')){ $('#loginMsg').textContent='Type your work email first.'; $('#loginEmail').focus(); return; }
-  const u=new URL(location.href); u.searchParams.set('setpw','1');
-  const {error}=await sb.auth.signInWithOtp({email, options:{shouldCreateUser:true, emailRedirectTo:u.href}});
-  $('#loginMsg').textContent = error ? error.message : `Check ${email} for the link. It works once and expires in an hour.`; });
+  $('#loginMsg').textContent='Sending…'; const {error}=await otpEmail(email);
+  if(error){ $('#loginMsg').textContent=otpErr(error.message); return; }
+  $('#codeForm').hidden=false; $('#loginCode').value=''; $('#loginCode').focus();
+  $('#loginMsg').textContent=`We emailed ${email}. Type the code from the email below (or click the link in it). It expires in an hour.`; });
+$('#codeForm').addEventListener('submit', async e=>{ e.preventDefault(); const email=$('#loginEmail').value.trim().toLowerCase(), token=$('#loginCode').value.replace(/\D/g,'');
+  if(token.length<6){ $('#loginMsg').textContent='Type the code from the email.'; return; }
+  try{ sessionStorage.setItem('pfbs.setpw','1'); }catch(_){}   // signed in by email → create a password next
+  $('#loginMsg').textContent='Checking the code…';
+  const {error}=await sb.auth.verifyOtp({email, token, type:'email'});
+  if(error){ try{ sessionStorage.removeItem('pfbs.setpw'); }catch(_){} $('#loginMsg').textContent=/expired|invalid/i.test(error.message)?'That code is wrong or expired. Check the newest email, or send a new code.':error.message; return; }
+  $('#loginMsg').textContent=''; });
 for(const id of ['#signOut','#signOut2']) $(id).addEventListener('click', async ()=>{ await sb.auth.signOut(); location.reload(); });
 $('#mySign').addEventListener('click', ()=>mySignIn());
 $('#fbBtn').addEventListener('click', ()=>openFeedback());
@@ -6736,6 +6751,10 @@ async function saveMfaRoles(){ const roles=[...document.querySelectorAll('[data-
   if(r.error){ toast(r.error.message); return; } S.mfaRoles=roles; toast(roles.length?`6-digit code required for: ${roles.join(', ')}`:'Nobody is required to use the code'); }
 document.addEventListener('change', e=>{ if(e.target.dataset && e.target.dataset.mfarole!=null && role()==='Owner') saveMfaRoles(); });
 // lost / new phone: the owner removes their authenticator; they set it up again at the next sign-in (update 036, logged)
+document.addEventListener('click', async e=>{ const b=e.target.closest && e.target.closest('[data-teammail]'); if(!b || role()!=='Owner') return;
+  const em=b.dataset.teammail, t=TEAM.find(x=>x.email===em); b.disabled=true;
+  const {error}=await otpEmail(em, location.origin+location.pathname+'?setpw=1'); b.disabled=false;
+  toast(error?otpErr(error.message):`Sign-in email sent to ${t?.name||em}. Tell them: open apps.pfbservices.com, type your email and the code from the email, then create a password.`); });
 document.addEventListener('click', async e=>{ const b=e.target.closest && e.target.closest('[data-mfareset]'); if(!b || role()!=='Owner') return;
   const em=b.dataset.mfareset, t=TEAM.find(x=>x.email===em); if(!confirm(`Reset the 6-digit code for ${t?.name||em}?\n\nUse this when they lost or changed phones. The next time they sign in, they scan a new QR code.`)) return;
   const r=await sb.rpc('reset_mfa',{p_email:em});
@@ -6767,8 +6786,14 @@ let started=false;
 async function start(session){
   if(!session){ show('login'); $('#tabs').hidden=true; $('#who').hidden=true; return; }
   if(started) return; started=true;
+  let firstPw = new URLSearchParams(location.search).get('setpw')==='1' || ['magiclink','signup','invite','recovery'].includes(AUTH_LINK);
+  try{ if(sessionStorage.getItem('pfbs.setpw')==='1'){ firstPw=true; sessionStorage.removeItem('pfbs.setpw'); } }catch(_){}
+  if(firstPw && new URLSearchParams(location.search).get('setpw')){ const u=new URL(location.href); u.searchParams.delete('setpw'); history.replaceState(null,'',u.href); }
+  // signed in by email: create the password FIRST (then the 6-digit code setup, if their role needs it); someone who already has the code verifies it first
+  let hasCode=false; if(firstPw && window.MFA){ try{ hasCode=(await MFA.factors(sb)).some(f=>f.status==='verified'); }catch(_){} }
+  if(firstPw && !hasCode && window.MFA) await MFA.setPassword(sb,{first:true});
   if(window.MFA){ try{ await MFA.gate(sb); }catch(e){ console.warn('2-step check', e); } }
-  if(new URLSearchParams(location.search).get('setpw')==='1'){ const u=new URL(location.href); u.searchParams.delete('setpw'); history.replaceState(null,'',u.href); if(window.MFA) await MFA.setPassword(sb,{first:true}); }
+  if(firstPw && hasCode && window.MFA) await MFA.setPassword(sb,{first:true});
   const email=(session.user.email||'').toLowerCase();
   const {data:m}=await sb.from('team_members').select('*').eq('email',email).eq('active',true).maybeSingle();
   if(!m){ const w=await sb.rpc('can_warehouse'); if(w.data===true){ location.replace('warehouse.html'); return; }   // a warehouse-only login: straight to the Warehouse
@@ -6800,7 +6825,10 @@ async function start(session){
 }
 
 if(!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase){ show('setup'); return; }
+const AUTH_HASH=new URLSearchParams(location.hash.slice(1)), AUTH_LINK=AUTH_HASH.get('type')||new URLSearchParams(location.search).get('type')||'';   // which emailed link brought them here (read before supabase clears it)
+const AUTH_ERR=AUTH_HASH.get('error_description')||new URLSearchParams(location.search).get('error_description')||'';
 sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+if(AUTH_ERR){ history.replaceState(null,'',location.pathname); setTimeout(()=>{ const m=$('#loginMsg'); if(m) m.textContent=/expired|invalid/i.test(AUTH_ERR)?'That email link was already used or expired (Outlook sometimes opens links to check them first). Type your email, press "Email me a sign-in code" and type the code instead.':AUTH_ERR; }, 300); }
 sb.auth.getSession().then(({data})=>start(data.session));
 sb.auth.onAuthStateChange((_e, session)=>{ if(session && !started) start(session); });
 })();

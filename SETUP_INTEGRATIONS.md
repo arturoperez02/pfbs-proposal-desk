@@ -224,3 +224,23 @@ One-time setup (about 10 minutes):
 4. Try it: CRM → Jobs → drop one sign-in sheet photo into the Paperwork inbox.
 
 Only managers and the accountant can use it; the key stays in Supabase and never reaches the page.
+
+## Sign-in emails (code + link) — one-time setup in Supabase (Arturo 12/7)
+
+The sign-in page lets a new or locked-out person type a **6-digit code** from the email (Outlook and
+Microsoft Defender open links to scan them, which can use up a one-time link before the person clicks it).
+For the code to be in the email, add it to the email templates once:
+
+1. Supabase → **Authentication → Emails → Templates**.
+2. **Magic link** template: add this line near the top of the message body:
+   `<p>Your sign-in code: <b>{{ .Token }}</b></p>` — keep the existing link too. Save.
+3. **Confirm signup** template: add the same line. Save.
+4. Supabase → **Authentication → URL Configuration**: Site URL = `https://apps.pfbservices.com`, and under
+   **Redirect URLs** add `https://apps.pfbservices.com/**`.
+5. Recommended: Supabase → **Authentication → Emails → SMTP Settings** → use your own email sender
+   (Microsoft 365: smtp.office365.com, port 587, a mailbox like noreply@…). Supabase's built-in sender only
+   sends a few emails an hour and often lands in spam.
+
+Adding someone in Settings → Team now emails them right away; **✉ Send sign-in email** sends it again.
+They open apps.pfbservices.com, type their email and the code, then create a password (then the 6-digit
+phone code, if their role must use it).

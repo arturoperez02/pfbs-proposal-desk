@@ -1309,7 +1309,25 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.waitForSelector('#pwForm', T);
   await pg.fill('#loginEmail', 'Pat@PFBuildingServices.com'); await pg.fill('#loginPw', 'a long password'); await pg.click('#pwForm button[type="submit"]'); await pg.waitForTimeout(200);
   assert.deepEqual(await pg.evaluate(() => window.__signin), { email: 'pat@pfbuildingservices.com', password: 'a long password' });
-  await pg.click('#linkBtn'); await pg.waitForTimeout(200); assert.match(await pg.textContent('#loginMsg'), /Check pat@pfbuildingservices\.com for the link/);
+  await pg.click('#linkBtn'); await pg.waitForTimeout(200); assert.match(await pg.textContent('#loginMsg'), /We emailed pat@pfbuildingservices\.com\. Type the code/);
+  // (a2) Arturo 12/7 (Yesenia): type the code from the email (Outlook can't use it up like a link) → create a password → in
+  assert.equal(await pg.evaluate(() => window.__otp[0].email), 'pat@pfbuildingservices.com');
+  await pg.fill('#loginCode', '111 111'); await pg.click('#codeForm button[type="submit"]'); await pg.waitForTimeout(200);
+  assert.match(await pg.textContent('#loginMsg'), /wrong or expired/);
+  await pg.fill('#loginEmail', 'aperez@pfbuildingservices.com'); await pg.fill('#loginCode', '654 321'); await pg.click('#codeForm button[type="submit"]');
+  await pg.waitForSelector('#mfaScr input[type="password"]', T); assert.match(await pg.textContent('#mfaScr'), /Create your password/);
+  { const p2 = await pg.$$('#mfaScr input[type="password"]'); await p2[0].fill('green ladder by the door'); await p2[1].fill('green ladder by the door'); await pg.click('#mfaScr button[type="submit"]'); }
+  await pg.waitForSelector('#whoName', { state: 'visible', ...T }); assert.equal(await pg.evaluate(() => window.__pw), 'green ladder by the door');
+  await pg.close();
+  // (a3) a used / expired emailed link explains what to do instead
+  pg = await mk(() => { window.MOCK_NOSESSION = true; sessionStorage.clear(); }, '#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired');
+  await pg.waitForSelector('#pwForm', T); await pg.waitForTimeout(500); assert.match(await pg.textContent('#loginMsg'), /already used or expired[\s\S]*code instead/);
+  await pg.close();
+  // (a4) first sign-in by email for a role that must use the 6-digit code: the password comes FIRST, then the code setup
+  pg = await mk(() => { sessionStorage.clear(); window.MOCK_RPC = { mfa_status: () => ({ data: { member: true, required: true, enrolled: false, aal: 'aal1' }, error: null }) }; }, '?setpw=1');
+  await pg.waitForSelector('#mfaScr input[type="password"]', T); assert.match(await pg.textContent('#mfaScr'), /Create your password/);
+  { const p2 = await pg.$$('#mfaScr input[type="password"]'); await p2[0].fill('green ladder by the door'); await p2[1].fill('green ladder by the door'); await pg.click('#mfaScr button[type="submit"]'); }
+  await pg.waitForSelector('#mfaScr img.qr', T); assert.match(await pg.textContent('#mfaScr'), /Set up your 6-digit code/);
   await pg.close();
   // (b) a role that must use the code, not set up yet: setup screen first, the CRM only after a right code
   pg = await mk(() => { sessionStorage.clear(); window.MOCK_RPC = { mfa_status: () => ({ data: { member: true, required: true, enrolled: false, aal: 'aal1' }, error: null }) }; });
@@ -1351,6 +1369,11 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.goto(BASE); await pg.waitForSelector('#whoName', { state: 'visible', ...T });
   await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('[data-mfareset="e@x.com"]', T);
   assert.ok(!(await pg.$('[data-mfareset="aperez@pfbuildingservices.com"]')), 'not on your own row');
+  // Arturo 12/7: ✉ Send sign-in email per member, and adding someone sends it right away
+  await pg.click('[data-teammail="e@x.com"]'); await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => window.__otp.at(-1).email), 'e@x.com'); assert.match(await pg.textContent('#toast'), /Sign-in email sent/);
+  await pg.fill('#nt-name', 'Yesi Test'); await pg.fill('#nt-email', 'Yesi@Example.com'); await pg.click('#addMember'); await pg.waitForTimeout(400);
+  assert.equal(await pg.evaluate(() => window.__otp.at(-1).email), 'yesi@example.com'); assert.match(await pg.textContent('#toast'), /emailed them a sign-in code/);
   await pg.click('[data-mfareset="e@x.com"]'); await pg.waitForTimeout(300);
   assert.equal(await pg.evaluate(() => window.__reset), 'e@x.com'); assert.match(await pg.textContent('#toast'), /reset/);
   await pg.click('#fbBtn'); await pg.waitForSelector('#fbMsg', T);
