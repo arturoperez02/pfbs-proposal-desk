@@ -1365,7 +1365,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
 {
   const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('feedback: ' + e.message));
   await pg.route(/fonts\.googleapis|fonts\.gstatic/, r => r.abort()); pg.on('dialog', d => d.type() === 'prompt' ? d.accept('Fixed the colors') : d.accept());
-  await pg.addInitScript(() => { sessionStorage.clear(); window.MOCK_RPC = { reset_mfa: a => { window.__reset = a.p_email; return { data: 1, error: null }; } }; });
+  await pg.addInitScript(() => { sessionStorage.clear(); window.MOCK_RPC = { reset_mfa: a => { window.__reset = a.p_email; return { data: 1, error: null }; } }; window.MOCK_FN = (n, b) => { (window.__fn = window.__fn || []).push([n, b && b.email]); return { data: { ok: true, created: true }, error: null }; }; });
   await pg.goto(BASE); await pg.waitForSelector('#whoName', { state: 'visible', ...T });
   await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('[data-mfareset="e@x.com"]', T);
   assert.ok(!(await pg.$('[data-mfareset="aperez@pfbuildingservices.com"]')), 'not on your own row');
@@ -1374,6 +1374,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.equal(await pg.evaluate(() => window.__otp.at(-1).email), 'e@x.com'); assert.match(await pg.textContent('#toast'), /Sign-in email sent/);
   await pg.fill('#nt-name', 'Yesi Test'); await pg.fill('#nt-email', 'Yesi@Example.com'); await pg.click('#addMember'); await pg.waitForTimeout(400);
   assert.equal(await pg.evaluate(() => window.__otp.at(-1).email), 'yesi@example.com'); assert.match(await pg.textContent('#toast'), /emailed them a sign-in code/);
+  assert.deepEqual(await pg.evaluate(() => window.__fn), [['team-invite', 'e@x.com'], ['team-invite', 'yesi@example.com']], 'the sign-in account is created by team-invite first (no Supabase → Add user)');
   await pg.click('[data-mfareset="e@x.com"]'); await pg.waitForTimeout(300);
   assert.equal(await pg.evaluate(() => window.__reset), 'e@x.com'); assert.match(await pg.textContent('#toast'), /reset/);
   await pg.click('#fbBtn'); await pg.waitForSelector('#fbMsg', T);

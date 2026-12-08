@@ -244,3 +244,17 @@ For the code to be in the email, add it to the email templates once:
 Adding someone in Settings → Team now emails them right away; **✉ Send sign-in email** sends it again.
 They open apps.pfbservices.com, type their email and the code, then create a password (then the 6-digit
 phone code, if their role must use it).
+
+## Adding people without going into Supabase (Arturo 12/7)
+
+One-time setup (about 3 minutes). After this, adding someone in **Settings → Team** (or a Warehouse login) creates their
+sign-in and emails them the code. You never use Supabase → Authentication → Add user again.
+
+1. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `team-invite`.
+2. Delete the sample code, paste everything from `supabase/functions/team-invite/index.ts` in this repository
+   (on GitHub, open the file and click **Raw** to copy it), and click **Deploy**. Leave "Verify JWT" on.
+3. Done. No key to add: Supabase gives the function its own access.
+
+It only works for the Owner / an Admin, and only creates sign-ins for emails already on the team list or the warehouse
+logins, so nobody else can make themselves an account.
+

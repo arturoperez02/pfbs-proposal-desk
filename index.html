@@ -5385,7 +5385,7 @@ function renderSettings(){
     whLoad();
     $('#whAdd').onclick=async()=>{ const e=$('#s-wh').value.trim().toLowerCase(); if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e)){ toast('Type the email KitTracker signs in with.'); return; }
       const {error}=await sb.from('warehouse_logins').insert({email:e, added_by:me.name}); if(error){ toast(error.message); return; }
-      $('#s-wh').value=''; toast('KitTracker login added'); whLoad(); };
+      $('#s-wh').value=''; whLoad(); const m=await inviteMember(e); toast(m.error?`Warehouse login added. The sign-in email didn't go out: ${otpErr(m.error.message)}`:'Warehouse login added and emailed a sign-in code.'); };
     $('#whList').onclick=async ev=>{ const d=ev.target.closest('[data-whdel]'); if(!d) return; if(!confirm(`Stop ${d.dataset.whdel} from reading the schedule?`)) return;
       const {error}=await sb.from('warehouse_logins').delete().eq('email',d.dataset.whdel); if(error){ toast(error.message); return; }
       whLoad(); };
@@ -5467,7 +5467,7 @@ $('#settingsBody').addEventListener('click', async e=>{
     if(!name||!email){ toast('Add a name and email.'); return; }
     const {error}=await sb.from('team_members').insert({name,email,role:r});
     if(error){ toast(error.message); return; } await loadTeam(); renderSettings();
-    const m=await otpEmail(email, location.origin+location.pathname+'?setpw=1');   // Arturo 12/7: adding someone sends their sign-in email right away
+    const m=await inviteMember(email);   // Arturo 12/7: adding someone creates their sign-in and sends the email right away
     toast(m.error?`Added ${name}. The sign-in email didn't go out: ${otpErr(m.error.message)} Use ✉ Send sign-in email later.`:`Added ${name} and emailed them a sign-in code. They open apps.pfbservices.com, type their email and the code, then create a password.`);
   }
   if(e.target.id==='saveS'){
@@ -6687,7 +6687,14 @@ $('#pwForm').addEventListener('submit', async e=>{ e.preventDefault(); $('#login
 // Arturo 12/7 (Yesenia couldn't create a password): the email has a 6-digit code to type here, so Outlook opening / scanning the link first can't use it up,
 // and it works on any device; the link still works too. Any first sign-in by email (code, link, invite) asks for a password next (start → firstPw).
 const otpEmail = (email, redirect) => sb.auth.signInWithOtp({email, options:{shouldCreateUser:true, emailRedirectTo:redirect||location.origin+location.pathname+'?setpw=1'}});
-const otpErr = m => /rate|limit|security purposes/i.test(m||'') ? 'Too many emails were sent in the last hour (the free email sender in Supabase only sends a few an hour). Wait a bit and try again.' : m;
+const otpErr = m => /rate|limit|security purposes/i.test(m||'') ? 'Too many emails were sent in the last hour (the free email sender in Supabase only sends a few an hour). Wait a bit and try again.'
+  : /signups? not allowed|not allowed for otp/i.test(m||'') ? 'Supabase didn\'t let this person sign up yet. Set up the "team-invite" helper once (SETUP_INTEGRATIONS.md → Adding people) and adding them here does it for you.' : m;
+// Arturo 12/7: no more Supabase → Add user. Owner / Admin adding someone creates their sign-in account through the Edge Function
+// "team-invite" (only for emails on the team list / warehouse logins), then emails them the sign-in code. Not set up yet → the email still goes; if
+// Supabase blocks new sign-ups, otpErr says how to fix it once.
+async function inviteMember(email){ let made=null;
+  try{ const r=await sb.functions.invoke('team-invite', {body:{email}}); if(!r.error && r.data?.ok) made=r.data; }catch(_){}
+  const m=await otpEmail(email, location.origin+location.pathname+'?setpw=1'); return {error:m.error, made}; }
 $('#linkBtn').addEventListener('click', async ()=>{ const email=$('#loginEmail').value.trim().toLowerCase(); if(!email.includes('@')){ $('#loginMsg').textContent='Type your work email first.'; $('#loginEmail').focus(); return; }
   $('#loginMsg').textContent='Sending…'; const {error}=await otpEmail(email);
   if(error){ $('#loginMsg').textContent=otpErr(error.message); return; }
@@ -6753,7 +6760,7 @@ document.addEventListener('change', e=>{ if(e.target.dataset && e.target.dataset
 // lost / new phone: the owner removes their authenticator; they set it up again at the next sign-in (update 036, logged)
 document.addEventListener('click', async e=>{ const b=e.target.closest && e.target.closest('[data-teammail]'); if(!b || role()!=='Owner') return;
   const em=b.dataset.teammail, t=TEAM.find(x=>x.email===em); b.disabled=true;
-  const {error}=await otpEmail(em, location.origin+location.pathname+'?setpw=1'); b.disabled=false;
+  const {error}=await inviteMember(em); b.disabled=false;
   toast(error?otpErr(error.message):`Sign-in email sent to ${t?.name||em}. Tell them: open apps.pfbservices.com, type your email and the code from the email, then create a password.`); });
 document.addEventListener('click', async e=>{ const b=e.target.closest && e.target.closest('[data-mfareset]'); if(!b || role()!=='Owner') return;
   const em=b.dataset.mfareset, t=TEAM.find(x=>x.email===em); if(!confirm(`Reset the 6-digit code for ${t?.name||em}?\n\nUse this when they lost or changed phones. The next time they sign in, they scan a new QR code.`)) return;
