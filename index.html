@@ -3250,9 +3250,13 @@ function calcOut(){
     // façade + windows + rigging all in), days = drops ÷ drops / day. "Windows × minutes": hours / drop = windows each tech
     // cleans × minutes + rigging, the typed drops / day is only checked against an 8-hour day. Each shows the other as a check.
     const twd=T*n('wpt')*n('floors'), wpt=div(twd,T), mhpd=wpt==null||!n('mins')?null:wpt*n('mins')/60/T+(num(CALC.rig)||1), dpd=n('dpd'), exp=CALC.basis!=='math';
-    const hpd=exp ? (dpd?8/dpd:null) : mhpd, hday=hpd==null||!dpd?null:dpd*hpd, hpt=hpd==null||!n('drops')?null:n('drops')*hpd, days=hpt==null?null:hpt/8, fit=hpd?8/hpd:null;
+    const hpd=exp ? (dpd?8/dpd:null) : mhpd, hday=hpd==null||!dpd?null:dpd*hpd, fit=hpd?8/hpd:null;
+    // Arturo 12/8 (his old sheet): with drops / day typed, project days = drops ÷ drops / day and each tech is paid full 8-hour days
+    // (hrs / tech = days × 8), so 2 vs 3 drops / day changes the price; with no drops / day (or more than an 8-hour day) the math's own fit is used
+    const useDpd = exp || (dpd && hday!=null && hday<=8.25);
+    let days = useDpd ? (dpd && n('drops') ? n('drops')/dpd : null) : (hpd==null||!n('drops')?null:n('drops')*hpd/8), hpt = days==null?null:days*8;
     if(exp) rows.push(['Hours / drop (8 hrs ÷ drops / day)',hpd],['Project days (drops ÷ drops / day)',days],['Project hrs / tech',hpt]);
-    else rows.push(['Total windows / drop',twd],['Windows / tech',wpt],['Hours / drop',hpd],['Drops / day that fit 8 hrs',fit],['Total hours / day',hday],['Project days',days],['Project hrs / tech',hpt]);
+    else rows.push(['Total windows / drop',twd],['Windows / tech',wpt],['Hours / drop',hpd],['Drops / day that fit 8 hrs',fit],['Total hours / day',hday],[useDpd?'Project days (drops ÷ drops / day)':'Project days',days],[useDpd?'Project hrs / tech (days × 8)':'Project hrs / tech',hpt]);
     per=hpt;
     if(exp && dpd && mhpd) info=`Check: windows × minutes says ${fmtH(mhpd)} hrs / drop (about ${fmtH(Math.round(8/mhpd*10)/10)} drops / day). Your ${fmtH(dpd)} drops / day = ${fmtH(hpd)} hrs / drop${mhpd<hpd-0.25?': the extra time covers façade cleaning, moves and anything the window count leaves out.':mhpd>hpd+0.25?': faster than the window count, so make sure that pace is real.':'.'}`;
     if(!exp && hday!=null && hday>8.25) warn=`${fmtH(dpd)} drops × ${fmtH(hpd)} hrs = ${fmtH(hday)} hrs: more than an 8-hour day. The hours use the math instead: about ${fmtH(Math.round(fit*10)/10)} drops / day.`;

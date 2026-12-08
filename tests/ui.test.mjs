@@ -2183,7 +2183,14 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   for (const [k, v] of [['floors', '22'], ['drops', '18'], ['dpd', '2.5']]) await pg.fill(`#est [data-c="${k}"]`, v);
   await pg.waitForTimeout(200);
   out = await pg.textContent('#calcOut');
-  assert.match(out, /Hours \/ drop\s*3\.2[\s\S]*Project days\s*7\.2[\s\S]*Project hrs \/ tech\s*57\.6/, '22 floors: ' + out); assert.ok(!/more than an 8-hour day/.test(out));
+  assert.match(out, /Hours \/ drop\s*3\.2[\s\S]*Project days( \(drops ÷ drops \/ day\))?\s*7\.2[\s\S]*Project hrs \/ tech( \(days × 8\))?\s*57\.6/, '22 floors: ' + out); assert.ok(!/more than an 8-hour day/.test(out));
+  // Arturo 12/8 (his old sheet "RR"): 2 techs · 2 windows · 34 floors · 2 min · 16 drops → 2 drops / day = 8 days, 64 hrs / tech; 3 / day = 5.33 days, 42.67 hrs
+  for (const [k, v] of [['wpt', '2'], ['floors', '34'], ['drops', '16'], ['dpd', '2']]) await pg.fill(`#est [data-c="${k}"]`, v);
+  await pg.waitForTimeout(200); out = await pg.textContent('#calcOut');
+  assert.match(out, /Hours \/ drop\s*2\.13[\s\S]*Total hours \/ day\s*4\.27[\s\S]*Project days \(drops ÷ drops \/ day\)\s*8[\s\S]*Project hrs \/ tech \(days × 8\)\s*64/, '2 drops / day: ' + out);
+  await pg.fill('#est [data-c="dpd"]', '3'); await pg.waitForTimeout(200); out = await pg.textContent('#calcOut');
+  assert.match(out, /Total hours \/ day\s*6\.4[\s\S]*Project days \(drops ÷ drops \/ day\)\s*5\.33[\s\S]*Project hrs \/ tech \(days × 8\)\s*42\.67/, '3 drops / day: ' + out);
+  for (const [k, v] of [['wpt', '6'], ['drops', '18'], ['dpd', '2.5']]) await pg.fill(`#est [data-c="${k}"]`, v);
   await pg.fill('#est [data-c="floors"]', '44'); await pg.waitForTimeout(200); out = await pg.textContent('#calcOut');
   assert.match(out, /Hours \/ drop\s*5\.4[\s\S]*Project days\s*12\.15[\s\S]*Project hrs \/ tech\s*97\.2/, '44 floors: ' + out);
   assert.match(out, /2\.5 drops × 5\.4 hrs = 13\.5 hrs: more than an 8-hour day/);
