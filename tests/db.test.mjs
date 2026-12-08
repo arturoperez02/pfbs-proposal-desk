@@ -574,3 +574,66 @@ console.log(`db: all ${files.length} updates ran twice; service report checks pa
   await db.exec(`reset role;`);
   console.log('db: admin edits the crew passed');
 }
+
+// ---------- voice connector (update 046) ----------
+{
+  const q1 = async s => (await db.query(s)).rows[0];
+  const lit = o => `'${JSON.stringify(o).replace(/'/g, "''")}'::jsonb`;
+  await db.exec(`reset role; select set_config('request.jwt.claims','{}',false);
+    insert into team_members(email,name,role) values ('vc-est@x.com','Voice Est','Estimator'),('vc-bd@x.com','Voice BD','BD Rep'),('vc-acc@x.com','Voice Acc','Accountant') on conflict do nothing;
+    insert into clients(id,name) values ('11111111-1111-1111-1111-111111111111','Voicetest Holdings') on conflict do nothing;
+    insert into properties(id,client_id,name,address,addr_key) values ('22222222-2222-2222-2222-222222222222','11111111-1111-1111-1111-111111111111','Demo Tower','2120 Example Way, Berkeley, CA',pfbs_addr_key('2120 Example Way')) on conflict do nothing;
+    insert into proposals(num,sent_by,client,status,client_id,property_id,items,amount) values
+      ('PFBS-9901','Arturo','Voicetest Holdings','Sent','11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222','[{"type":"Service","description":"Exterior windows\\n• 24 drops"}]',9999),
+      ('PFBS-9902','Voice Est','Voicetest Holdings','Sent','11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222','[]',1)
+      on conflict do nothing;`);
+  // keys: only owner/admin make them, the key is shown once and only its hash is kept
+  await db.exec(`select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000002","email":"vc-est@x.com"}',false); set role authenticated;`);
+  await assert.rejects(db.query(`select connector_key_new('vc-est@x.com')`), /owner or admin/, 'estimators cannot make keys');
+  assert.equal(await db.query(`select count(*)::int c from connector_keys`).then(r => r.rows[0].c, () => 0), 0, 'key table closed to the app');
+  await db.exec(`reset role; select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001","email":"aperez@pfbuildingservices.com"}',false); set role authenticated;`);
+  const kOwner = (await q1(`select connector_key_new('aperez@pfbuildingservices.com','Arturo phone') k`)).k;
+  const kEst = (await q1(`select connector_key_new('VC-EST@x.com') k`)).k;
+  const kBd = (await q1(`select connector_key_new('vc-bd@x.com') k`)).k;
+  await assert.rejects(db.query(`select connector_key_new('vc-acc@x.com')`), /cannot use/, 'accountant has no voice key');
+  assert.equal((await q1(`select count(*)::int c from connector_keys_list()`)).c, 3);
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claims','{}',false)`);
+  await db.exec('reset role'); assert.equal((await q1(`select count(*)::int c from connector_keys where key_hash = '${kOwner}' or key_hash like '%${kOwner.slice(5, 20)}%'`)).c, 0, 'key itself never stored');
+  await db.exec('set role anon');
+  await assert.rejects(db.query(`select vc_find('pfvc_wrong','2120')`), /not valid/, 'bad key refused');
+  // find by spoken address (Way/Street words, any order)
+  let f = (await q1(`select vc_find('${kOwner}','2120 example way berkeley') r`)).r;
+  assert.equal(f.length, 1); assert.equal(f[0].client, 'Voicetest Holdings'); assert.equal(f[0].past_proposals, 2, 'owner sees both');
+  f = (await q1(`select vc_find('${kEst}','Demo Tower') r`)).r;
+  assert.equal(f[0].past_proposals, 1, 'estimator sees only their own');
+  const pd = (await q1(`select vc_property('${kOwner}','22222222-2222-2222-2222-222222222222') r`)).r;
+  assert.match(JSON.stringify(pd), /24 drops/, 'past scope shown');
+  assert.doesNotMatch(JSON.stringify(pd), /9999/, 'never prices');
+  // draft: estimator → sent_by them; BD rep → bd_rep them; always Estimating, unpriced
+  const dr = (await q1(`select vc_draft('${kEst}', ${lit({ property_id: '22222222-2222-2222-2222-222222222222', service: 'Window Cleaning', frequency: 'One-time',
+    lines: [{ title: 'Exterior window cleaning', tasks: ['24 drops, roof anchors', "Don't clean atrium glass"] }, { title: 'Screens', addon: true }],
+    measurements: '24 drops, 6 floors', walk_notes: 'Roof access via stairwell B' })}) r`)).r;
+  await db.exec('reset role');
+  const p = await q1(`select * from proposals where num='${dr.num}'`);
+  assert.equal(p.status, 'Estimating'); assert.equal(p.sent_by, 'Voice Est'); assert.equal(p.created_by, 'Voice Est');
+  assert.equal(p.amount, null, 'no price'); assert.equal(p.items.length, 2); assert.equal(p.items[1].type, 'Add-on');
+  assert.match(p.items[0].description, /• Don't clean atrium glass/); assert.match(p.notes, /24 drops, 6 floors/);
+  assert.equal(p.property_id, '22222222-2222-2222-2222-222222222222'); assert.match(p.site_address, /2120 Example Way/);
+  assert.equal((await q1(`select count(*)::int c from proposal_activity where num='${dr.num}'`)).c >= 1, true, 'activity note');
+  assert.equal((await q1(`select current_setting('request.jwt.claims', true) c`)).c || '{}', '{}', 'claims cleared');
+  await db.exec(`set role anon`);
+  const db2 = (await q1(`select vc_draft('${kBd}', ${lit({ client_name: 'Brand New Co', site_address: '1 New St, Oakland', service: 'Pressure Wash', lines: [{ title: 'Pressure wash sidewalks' }] })}) r`)).r;
+  await db.exec('reset role');
+  const p2 = await q1(`select sent_by, bd_rep, client_id, client from proposals where num='${db2.num}'`);
+  assert.equal(p2.sent_by, null); assert.equal(p2.bd_rep, 'Voice BD'); assert.equal(p2.client_id, null); assert.equal(p2.client, 'Brand New Co');
+  await db.exec(`set role anon`);
+  await assert.rejects(db.query(`select vc_draft('${kEst}', '{"lines":[]}')`), /at least one/);
+  // turning a key off works at once
+  await db.exec(`reset role; select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-000000000001","email":"aperez@pfbuildingservices.com"}',false); set role authenticated;`);
+  const kid = (await q1(`select id from connector_keys_list() where email='vc-est@x.com'`)).id;
+  await db.query(`select connector_key_revoke(${kid})`);
+  await db.exec(`reset role; set role anon; select set_config('request.jwt.claims','{}',false)`);
+  await assert.rejects(db.query(`select vc_find('${kEst}','2120')`), /not valid/, 'revoked key refused');
+  await db.exec('reset role');
+  console.log('db: voice connector passed');
+}

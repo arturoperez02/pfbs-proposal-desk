@@ -258,3 +258,34 @@ sign-in and emails them the code. You never use Supabase → Authentication → 
 It only works for the Owner / an Admin, and only creates sign-ins for emails already on the team list or the warehouse
 logins, so nobody else can make themselves an account.
 
+
+## Voice connector: site walk → draft proposal by talking to Claude (update 046, Arturo 12/8)
+
+After a site walk, a salesperson opens the Claude app in voice mode (hands-free) and says the service and address.
+Claude finds the building in the CRM, asks the bid-sheet questions one at a time, reads it all back, and saves a
+**draft proposal** (status Estimating, **no prices**) under that person's name. The estimator prices it in Pricing and
+the senior estimator reviews it as usual. Claude never prices and never sees prices or money.
+
+One-time setup (about 10 minutes):
+1. Run `sql/046_voice_connector.sql` in the SQL Editor (like every update).
+2. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Name it exactly `crm-connector`.
+   Paste everything from `supabase/functions/crm-connector/index.ts` (GitHub → the file → **Raw**) and click **Deploy**.
+   Then open the function's **Details / Settings** and turn **"Verify JWT" OFF** (Claude can't sign in to Supabase;
+   each person's personal key in the link is their sign-in instead). No secret to add.
+
+For each person (you first), signed in to the CRM as Owner or Admin, run in the SQL Editor… (the editor runs as the
+database owner, so use this form):
+```
+select set_config('request.jwt.claims', '{"email":"aperez@pfbuildingservices.com","aal":"aal2"}', true),
+       connector_key_new('their.email@pfbuildingservices.com', 'phone');
+```
+It shows their key once (starts with `pfvc_`). Their connector link is:
+`https://<your-project>.supabase.co/functions/v1/crm-connector/<their key>`
+In Claude: **Settings → Connectors → Add custom connector**, name it "PFBS CRM", paste the link. Treat the link like
+a password: anyone with it can look up buildings and save drafts as that person (never prices, never delete).
+
+- See all keys: `select * from connector_keys_list();` (same set_config line in front).
+- Lost phone / someone leaves: `select connector_key_revoke(<id>);` — it stops at once. Making someone inactive on
+  the team also stops their key.
+- Who can have one: Owner, Admin, Senior Estimator, Estimator (drafts are theirs), BD Rep (drafts show them as BD rep,
+  for a manager to hand to an estimator). Accountant and warehouse logins can't.
