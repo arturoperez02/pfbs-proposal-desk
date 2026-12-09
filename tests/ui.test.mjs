@@ -2873,6 +2873,29 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 98. Arturo 12/9: recurring lines show the price per service AND the annual amount (qty × price); a one-time proposal keeps the 4 columns
+{
+  const mkp = (num, items) => ({ num, sent_by: 'Arturo', client: 'Test Owner LLC', property: 'Test Tower', site_address: '9 Test St, Oakland', status: 'Estimating', items, amount: 1 });
+  const pr = mkp('PFBS-2980', [{ type: 'Base', qty: 2, description: 'Exterior window cleaning', amount: 10125, frequency: 'Semi-annual' }, { type: 'Add-on', qty: 12, description: 'Monthly lobby windows', amount: 435, frequency: 'Monthly' }]);
+  const one = mkp('PFBS-2981', [{ type: 'Base', qty: 1, description: 'Pressure wash the garage', amount: 4800, frequency: 'One-time' }]);
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 } }); pg.on('pageerror', e => errs.push('t98 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(x => { sessionStorage.clear(); window.MOCK_EXTRA = x; }, [pr, one]);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  const pdfText = async num => {
+    await pg.click('#tabs [data-tab="pipeline"]'); await pg.waitForTimeout(200); await pg.evaluate(() => [...document.querySelectorAll('[data-f], [data-filter]')].find(x => /^All/.test(x.textContent.trim()))?.click()); await pg.waitForTimeout(200);
+    await pg.click(`tr[data-id="${num}"]`); await pg.waitForSelector('#pdfD', T);
+    await pg.evaluate(() => { window.__txt = []; if (!window.__wrapped) { const J = window.jspdf.jsPDF; const W = function (...a) { const d = new J(...a), t = d.text.bind(d); d.text = (x, ...r) => { window.__txt.push([].concat(x).join('\n')); return t(x, ...r); }; return d; }; Object.assign(W, J); W.API = J.API; window.jspdf.jsPDF = W; window.__wrapped = 1; } });
+    await pg.click('#pdfD'); await pg.waitForSelector('dialog.pdfprev', T); const t = await pg.evaluate(() => window.__txt.join('\n'));
+    await pg.evaluate(() => { document.querySelector('dialog.pdfprev')?.close(); document.querySelector('dialog.pdfprev')?.remove(); }); await pg.keyboard.press('Escape'); await pg.waitForTimeout(300); return t; };
+  let txt = await pdfText('PFBS-2980');
+  assert.match(txt, /PER SERVICE[\s\S]*ANNUAL/); assert.match(txt, /\$10,125\.00[\s\S]*\$20,250\.00/, 'semi-annual: per service + per year');
+  assert.match(txt, /\$435\.00[\s\S]*\$5,220\.00/, 'monthly add-on: per service + per year');
+  txt = await pdfText('PFBS-2981');
+  assert.match(txt, /AMOUNT/); assert.doesNotMatch(txt, /PER SERVICE/, 'one-time proposals keep the simple table');
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');

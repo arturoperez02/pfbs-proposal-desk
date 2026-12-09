@@ -4433,6 +4433,8 @@ async function makePdf(p, o={}){
   for(const it of items){ const key=it.type==='Add-on'?'__addon':(it.group||''); if(!seen.has(key)){ seen.set(key,[]); groups.push(key); } seen.get(key).push(it); }
   groups.sort((a,b)=>(a==='__addon')-(b==='__addon'));
   const multi=groups.filter(g=>g!=='__addon').length>1;
+  // Arturo 12/9: with any recurring line the table shows the price per service AND what it comes to in a year (qty × price)
+  const yrCol=items.some(r=>visitsOf(r.frequency||'')>1), dW=yrCol?W-310:W-226;
   if(multi){ doc.setFont('helvetica','italic'); doc.setFontSize(10); doc.setTextColor(60); { const mt=doc.splitTextToSize('This proposal includes more than one option. Please indicate which option(s) you would like to approve.',W); doc.text(mt,L0,y); y+=mt.length*12+4; } doc.setTextColor(0); }
   for(const g of groups){
     const rows=seen.get(g), title = g==='__addon' ? 'OPTIONAL ADD-ONS' : (g ? g.toUpperCase() : (multi?'BASE SERVICES':''));
@@ -4444,21 +4446,21 @@ async function makePdf(p, o={}){
       if((it.service||guessService(it.description))==='Janitorial' && (isJnMain(it) && jnScopeOf(it) || String(it.description||'').split('\n').some(l=>BUL.test(l)))){   // janitorial: bold title, the area / task list readable below it (Arturo 12/1)
         const D=String(it.description).split('\n'), k=BUL.test(D[0])?0:1, head=(k?D[0]:'').trim()||'JANITORIAL SERVICE';   // the first line is the title; area headings + tasks go below it
         doc.setFont('helvetica','normal'); doc.setFontSize(9.5); const sc=(jnDoc ? 'Scope of services: see Addendum 1.' : 'Scope of services: see the Janitorial Scope of Services page.')+(it.note?'\n'+it.note:''); doc.setFont('helvetica','bold'); doc.setFontSize(10.5);
-        body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:pdfBullets(doc, head.toUpperCase(), W-226),styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2}]);
+        body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:pdfBullets(doc, head.toUpperCase(), dW),styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2},...(yrCol?[{content:usd(Math.round((num(it.amount)||0)*lineVisits(it)*100)/100),rowSpan:2,styles:{fontStyle:'bold'}}]:[])]);
         body.push([{content:sc,styles:{fontStyle:'normal',fontSize:9.5}}]); continue; }
-      const desc=pdfBullets(doc, (it.description||it.service||'').toUpperCase(), W-226);
-      if(it.note){ body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2}]); body.push([{content:it.note,styles:{fontStyle:'italic',fontSize:9,textColor:[70,70,70]}}]); }
-      else body.push([String(num(it.qty)??1),{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',styles:{halign:'center'}},usd(it.amount)]);
+      const desc=pdfBullets(doc, (it.description||it.service||'').toUpperCase(), dW), yr=usd(Math.round((num(it.amount)||0)*lineVisits(it)*100)/100);
+      if(it.note){ body.push([{content:String(num(it.qty)??1),rowSpan:2},{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',rowSpan:2,styles:{halign:'center'}},{content:usd(it.amount),rowSpan:2},...(yrCol?[{content:yr,rowSpan:2,styles:{fontStyle:'bold'}}]:[])]); body.push([{content:it.note,styles:{fontStyle:'italic',fontSize:9,textColor:[70,70,70]}}]); }
+      else body.push([String(num(it.qty)??1),{content:desc,styles:{fontStyle:'bold'}},{content:it.frequency||'',styles:{halign:'center'}},usd(it.amount),...(yrCol?[{content:yr,styles:{fontStyle:'bold'}}]:[])]);
     }
     // Arturo 11/4: the total is qty × amount for every line (12 × $545 monthly is $6,540 a year, not $545); with any recurring
     // line it's the total per year
     const yearly=rows.some(r=>visitsOf(r.frequency||'')>1), tot=rows.reduce((s,r)=>s+(num(r.amount)||0)*lineVisits(r),0);
-    const foot = rows.length>1 && g!=='__addon' ? [[ '', {content:yearly?'TOTAL PER YEAR':'TOTAL',styles:{fontStyle:'bold'}}, {content:[...new Set(rows.map(r=>r.frequency))].length===1?(rows[0].frequency||''):'',styles:{halign:'center'}}, {content:usd(Math.round(tot*100)/100),styles:{fontStyle:'bold'}} ]] : undefined;
-    doc.autoTable({startY:y, margin:{left:L0,right:612-R0}, head:[['QTY','DESCRIPTION','FREQUENCY','AMOUNT']], body, foot, showFoot:'lastPage',
+    const foot = rows.length>1 && g!=='__addon' ? [[ '', {content:yearly?'TOTAL PER YEAR':'TOTAL',styles:{fontStyle:'bold'}}, {content:[...new Set(rows.map(r=>r.frequency))].length===1?(rows[0].frequency||''):'',styles:{halign:'center'}}, ...(yrCol?['']:[]), {content:usd(Math.round(tot*100)/100),styles:{fontStyle:'bold'}} ]] : undefined;
+    doc.autoTable({startY:y, margin:{left:L0,right:612-R0}, head:[yrCol?['QTY','DESCRIPTION','FREQUENCY','PER SERVICE','ANNUAL']:['QTY','DESCRIPTION','FREQUENCY','AMOUNT']], body, foot, showFoot:'lastPage',
       theme:'grid', styles:{font:'helvetica',fontSize:10.5,cellPadding:6,lineColor:[200,200,200],lineWidth:0.5,textColor:20,valign:'middle'},
       headStyles:{fillColor:NAVY,textColor:255,fontStyle:'bold',fontSize:9}, footStyles:{fillColor:[245,246,249],textColor:20},
-      columnStyles:{0:{cellWidth:38,halign:'center'},2:{cellWidth:86},3:{cellWidth:84,halign:'right'}},
-      didParseCell:d=>{ if(d.section==='head'){ if(d.column.index===3) d.cell.styles.halign='right'; if(d.column.index===2) d.cell.styles.halign='center'; } } });
+      columnStyles:{0:{cellWidth:38,halign:'center'},2:{cellWidth:86},3:{cellWidth:84,halign:'right'},4:{cellWidth:84,halign:'right'}},
+      didParseCell:d=>{ if(d.section==='head'){ if(d.column.index>=3) d.cell.styles.halign='right'; if(d.column.index===2) d.cell.styles.halign='center'; } } });
     y=doc.lastAutoTable.finalY+20;
   }
   if(jnDoc){ const base=items.filter(i=>i.type!=='Add-on'), opt=items.filter(i=>i.type==='Add-on'), yr=base.reduce((t,i)=>t+(num(i.amount)||0)*lineVisits(i),0), mo=yr/12;
