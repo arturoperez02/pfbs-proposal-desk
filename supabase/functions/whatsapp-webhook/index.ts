@@ -91,7 +91,13 @@ async function waConnect(given?: string): Promise<any> {
   const ph = await (await fetch(`${G}/${env('WA_PHONE_ID')}?fields=display_phone_number,verified_name,code_verification_status,quality_rating`, { headers: H })).json();
   if (ph.error) { out.steps.push('Phone number ID check failed: ' + ph.error.message); return out; }
   out.phone = ph.display_phone_number; out.name = ph.verified_name; out.steps.push(`Phone number ID belongs to ${ph.display_phone_number} (${ph.verified_name || 'no name'}).`);
-  const dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(T)}`)).json();
+  // debug_token is read with the app's own token (app id | app secret), which always works; the system user token alone sometimes doesn't
+  const app = await (await fetch(`${G}/app?access_token=${encodeURIComponent(T)}`)).json();
+  const appTok = app?.id && env('WA_APP_SECRET') ? `${app.id}|${env('WA_APP_SECRET')}` : T;
+  let dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(appTok)}`)).json();
+  if (dbg?.error && appTok !== T) dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(T)}`)).json();
+  if (dbg?.error) out.steps.push('Token check: ' + dbg.error.message);
+  else if (dbg?.data && dbg.data.is_valid === false) out.steps.push('The WA_TOKEN is not valid any more: generate a new one.');
   const wabas = [...new Set([...(given ? [String(given).replace(/\D/g, '')] : []), ...((dbg?.data?.granular_scopes) || []).filter((g: any) => /^whatsapp_business_(management|messaging)$/.test(g.scope)).flatMap((g: any) => g.target_ids || [])].filter(Boolean))] as string[];
   if (!wabas.length) { out.needWaba = true; out.steps.push('The token has no WhatsApp account attached. In Business settings → System users → Add assets, give it the WhatsApp account (full control), then generate a new token.'); return out; }
   for (const w of wabas) {
