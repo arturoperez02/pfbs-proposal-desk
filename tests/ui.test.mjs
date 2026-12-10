@@ -2968,6 +2968,9 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
   // Settings: allowlist add / pause and the recipients
   await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#waSenders .wasr[data-was]', T);
+  await pg.fill('#waPh', '650-482-8603'); await pg.click('[data-wa="add"]'); await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => DBX.wa_senders.length), 1, "the business number itself isn't a sender"); assert.ok(await pg.isVisible('#waWarn'));
+  assert.ok(await pg.$eval('#waCard', c => [...c.querySelectorAll('input,select,button')].every(x => x.getBoundingClientRect().right <= c.getBoundingClientRect().right + 1)), 'nothing sticks out of the card');
   await pg.fill('#waPh', '(510) 555-0102'); await pg.fill('#waNm', 'Arturo'); await pg.click('[data-wa="add"]'); await pg.waitForTimeout(300);
   assert.deepEqual(await pg.evaluate(() => DBX.wa_senders.map(w => w.phone)), ['16505550101', '15105550102']);
   await pg.click('[data-was="16505550101"] [data-wa="act"]'); await pg.waitForTimeout(300);
