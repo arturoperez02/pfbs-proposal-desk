@@ -2968,6 +2968,9 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
   // Settings: allowlist add / pause and the recipients
   await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#waSenders .wasr[data-was]', T);
+  await pg.evaluate(() => { window.MOCK_FN = async (n, body) => body && body.connect ? { data: { ok: true, steps: ['Phone number ID belongs to +1 650-555-0000 (Fake Co).', 'WhatsApp account 99 now sends its messages to: Fake App.'] }, error: null } : { data: null, error: null }; });
+  await pg.click('[data-wa="connect"]'); await pg.waitForTimeout(300);
+  assert.match(await pg.textContent('#waConn'), /Connected\.[\s\S]*Fake App/);
   await pg.fill('#waPh', '650-482-8603'); await pg.click('[data-wa="add"]'); await pg.waitForTimeout(300);
   assert.equal(await pg.evaluate(() => DBX.wa_senders.length), 1, "the business number itself isn't a sender"); assert.ok(await pg.isVisible('#waWarn'));
   assert.ok(await pg.$eval('#waCard', c => [...c.querySelectorAll('input,select,button')].every(x => x.getBoundingClientRect().right <= c.getBoundingClientRect().right + 1)), 'nothing sticks out of the card');

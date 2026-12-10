@@ -5328,6 +5328,7 @@ function renderSettings(){
     ${crewCardHTML(crew(), skillList(), owner||role()==='Admin'?'':ro, !owner&&role()==='Admin')}
     ${owner||role()==='Admin'?`<div class="card listedit" id="waCard"><h3>WhatsApp field reports</h3>
       <div class="note">Voice notes, texts and photos sent to <b>PFBS Operaciones</b> on WhatsApp become internal field reports on the job. Only these phone numbers are read; anything else is ignored. Changes here save right away.</div>
+      <div class="toolbar" style="gap:6px;margin:4px 0 8px"><button type="button" class="btn ghost small" data-wa="connect" title="One time: checks the phone number and tells WhatsApp to send its messages to the CRM">🔗 Connect WhatsApp</button><span class="note" id="waConn" style="margin:0"></span></div>
       <div id="waSenders"><div class="note">Loading…</div></div>
       <label class="f">Email the reports to<input id="s-frto" value="${esc((S.fieldReportTo||[]).join(', '))}" placeholder="oscar@pfbuildingservices.com" ${owner?'':'disabled'}></label>
       <div class="note">Comma between emails. ${owner?'Saved with Save settings.':'Only the Owner can change who gets them.'} Setup steps: SETUP_INTEGRATIONS.md → WhatsApp field reports.</div></div>`:''}
@@ -6847,6 +6848,11 @@ async function waLoad(){ const box=$('#waSenders'); if(!box) return; const r=awa
     <div class="note" id="waWarn" style="color:var(--bad);display:none">That's the PFBS Operaciones number itself. Add the cell phone of the person who sends the messages (Rigo's, yours).</div>
     <button type="button" class="btn small" data-wa="add">+ Add</button></div>`; }
 document.addEventListener('click', async e=>{ const b=e.target.closest('[data-wa]'); if(!b) return; const row=b.closest('[data-was]'), phone=row?.dataset.was;
+  if(b.dataset.wa==='connect'){ const o=$('#waConn'); o.textContent='Connecting…'; b.disabled=true;
+    try{ const r=await sb.functions.invoke('whatsapp-webhook',{body:{connect:true}}); b.disabled=false;
+      if(r.error){ o.innerHTML=`<span style="color:var(--bad)">Couldn't reach the function: ${esc(r.error.message||'')}. Is whatsapp-webhook deployed with the latest code?</span>`; return; }
+      const d=r.data||{}; o.innerHTML=`<span style="color:${d.ok?'var(--good)':'var(--bad)'}">${d.ok?'✅ Connected. ':'⚠ Not connected. '}</span>${(d.steps||[]).map(esc).join(' ')}`; }
+    catch(e){ b.disabled=false; o.textContent='Error: '+e.message; } return; }
   if(b.dataset.wa==='add'){ let ph=$('#waPh').value.replace(/\D/g,''); if(ph.length===10) ph='1'+ph; if(ph.length<11) return toast('Type the full phone number with area code.'); if(ph==='16504828603'){ $('#waWarn').style.display=''; return toast("That's the PFBS Operaciones number: add the sender's own cell."); }
     const r=await sb.from('wa_senders').insert({phone:ph, name:$('#waNm').value.trim()||null, crew_name:$('#waCr').value||null, active:true, added_by:me.name}); if(r.error) return toast(r.error.message); toast('Added: messages from this number will be read'); }
   if(b.dataset.wa==='act'){ const w=WAS.find(x=>x.phone===phone); const r=await sb.from('wa_senders').update({active:!w.active}).eq('phone',phone); if(r.error) return toast(r.error.message); }

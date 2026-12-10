@@ -429,10 +429,36 @@ function deps(): Deps {
 }
 
 // the office (signed in to the CRM) may run the sweep too, so reports finish even before the cron job is set up
-async function officeUser(req: Request): Promise<boolean> {
-  const auth = req.headers.get('Authorization') || ''; if (!auth.startsWith('Bearer ')) return false;
+async function roleOf(req: Request): Promise<string> {
+  const auth = req.headers.get('Authorization') || ''; if (!auth.startsWith('Bearer ')) return '';
   const sb = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: auth } } });
-  const { data } = await sb.rpc('my_role'); return ['Owner', 'Admin', 'Senior Estimator', 'Estimator', 'Accountant'].includes(String(data));
+  const { data } = await sb.rpc('my_role'); return String(data || '');
+}
+async function officeUser(req: Request): Promise<boolean> { return ['Owner', 'Admin', 'Senior Estimator', 'Estimator', 'Accountant'].includes(await roleOf(req)); }
+
+// Settings → WhatsApp field reports → "Connect WhatsApp" (Owner/Admin): checks the phone number ID and tells the
+// WhatsApp Business Account to send its messages to this app (POST {waba}/subscribed_apps). Never returns the token.
+async function waConnect(): Promise<any> {
+  const G = 'https://graph.facebook.com/v21.0', T = env('WA_TOKEN'), H = { Authorization: `Bearer ${T}` };
+  const out: any = { ok: false, steps: [] as string[] };
+  if (!T || !env('WA_PHONE_ID')) { out.steps.push('WA_TOKEN or WA_PHONE_ID is missing in Supabase secrets.'); return out; }
+  const ph = await (await fetch(`${G}/${env('WA_PHONE_ID')}?fields=display_phone_number,verified_name,code_verification_status,quality_rating`, { headers: H })).json();
+  if (ph.error) { out.steps.push('Phone number ID check failed: ' + ph.error.message); return out; }
+  out.phone = ph.display_phone_number; out.name = ph.verified_name; out.steps.push(`Phone number ID belongs to ${ph.display_phone_number} (${ph.verified_name || 'no name'}).`);
+  const dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(T)}`)).json();
+  const wabas = [...new Set(((dbg?.data?.granular_scopes) || []).filter((g: any) => /^whatsapp_business_(management|messaging)$/.test(g.scope)).flatMap((g: any) => g.target_ids || []))] as string[];
+  if (!wabas.length) { out.steps.push('The token has no WhatsApp account attached. In Business settings → System users → Add assets, give it the WhatsApp account (full control), then generate a new token.'); return out; }
+  for (const w of wabas) {
+    const nums = await (await fetch(`${G}/${w}/phone_numbers?fields=id,display_phone_number`, { headers: H })).json();
+    const owns = (nums.data || []).some((n: any) => String(n.id) === String(env('WA_PHONE_ID')));
+    if (!owns) { out.steps.push(`WhatsApp account ${w}: not the one with this number, skipped.`); continue; }
+    const sub = await (await fetch(`${G}/${w}/subscribed_apps`, { method: 'POST', headers: H })).json();
+    if (sub.error) { out.steps.push(`WhatsApp account ${w}: could not connect: ${sub.error.message}`); continue; }
+    const list = await (await fetch(`${G}/${w}/subscribed_apps`, { headers: H })).json();
+    out.ok = true; out.steps.push(`WhatsApp account ${w} now sends its messages to: ${(list.data || []).map((a: any) => a?.whatsapp_business_api_data?.name || a?.name || 'app').join(', ') || 'this app'}.`);
+  }
+  if (!out.ok && !out.steps.some((x: string) => /could not/.test(x))) out.steps.push('None of the WhatsApp accounts on the token has this phone number ID. Check WA_PHONE_ID.');
+  return out;
 }
 
 Deno.serve(async (req) => {
@@ -448,6 +474,8 @@ Deno.serve(async (req) => {
   const sig = req.headers.get('x-hub-signature-256');
   if (!sig) {   // not from Meta: only the sweep is allowed
     let body: any = {}; try { body = JSON.parse(raw || '{}'); } catch (_) { /* */ }
+    if (body.connect) { const r = await roleOf(req); if (!['Owner', 'Admin'].includes(r)) return json({ error: 'not allowed' }, 401);
+      try { return json(await waConnect()); } catch (e) { return json({ ok: false, steps: ['Error: ' + (e as Error)?.message] }); } }
     if (!body.sweep) return json({ error: 'not allowed' }, 401);
     const cron = env('WA_CRON_SECRET') && req.headers.get('x-cron-secret') === env('WA_CRON_SECRET');
     if (!cron && !(await officeUser(req))) return json({ error: 'not allowed' }, 401);
@@ -456,8 +484,9 @@ Deno.serve(async (req) => {
   if (!(await verifySignature(env('WA_APP_SECRET'), raw, sig))) return new Response('bad signature', { status: 401 });
   let body: any; try { body = JSON.parse(raw); } catch (_) { return new Response('ok'); }
   const d = deps();
+  const msgs = messagesOf(body); console.log('meta post', msgs.length, 'message(s)', (body?.entry?.[0]?.changes?.[0]?.field) || '');
   const work = (async () => {
-    for (const { msg, name } of messagesOf(body)) { try { console.log('wa', msg.id, msg.type, await handleMessage(msg, name, d)); } catch (e) { console.error('wa message', msg.id, (e as Error)?.message); } }
+    for (const { msg, name } of msgs) { try { console.log('wa', msg.id, msg.type, await handleMessage(msg, name, d)); } catch (e) { console.error('wa message', msg.id, (e as Error)?.message); } }
     try { await sweep(d); } catch (e) { console.error('sweep', (e as Error)?.message); }
   })();
   // answer Meta right away; the work goes on in the background
