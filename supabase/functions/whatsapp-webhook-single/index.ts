@@ -452,6 +452,9 @@ async function waConnect(given?: string): Promise<any> {
   if (dbg?.error && appTok !== T) dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(T)}`)).json();
   if (dbg?.error) out.steps.push('Token check: ' + dbg.error.message);
   else if (dbg?.data && dbg.data.is_valid === false) out.steps.push('The WA_TOKEN is not valid any more: generate a new one.');
+  const perms = (dbg?.data?.scopes || []) as string[];
+  if (dbg?.data) out.steps.push('Token permissions: ' + (perms.join(', ') || 'none listed') + '.');
+  if (dbg?.data && !perms.includes('whatsapp_business_management')) out.steps.push('The token is missing whatsapp_business_management: generate a new token for the system user and tick BOTH whatsapp_business_management and whatsapp_business_messaging, then save it as WA_TOKEN.');
   const wabas = [...new Set([...(given ? [String(given).replace(/\D/g, '')] : []), ...((dbg?.data?.granular_scopes) || []).filter((g: any) => /^whatsapp_business_(management|messaging)$/.test(g.scope)).flatMap((g: any) => g.target_ids || [])].filter(Boolean))] as string[];
   if (!wabas.length) { out.needWaba = true; out.steps.push('The token has no WhatsApp account attached. In Business settings → System users → Add assets, give it the WhatsApp account (full control), then generate a new token.'); return out; }
   for (const w of wabas) {
