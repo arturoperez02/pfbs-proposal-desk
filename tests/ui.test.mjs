@@ -2988,7 +2988,9 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.deepEqual(await pg.evaluate(() => DBX.wa_senders.map(w => w.phone)), ['16505550101', '15105550102']);
   await pg.click('[data-was="16505550101"] [data-wa="act"]'); await pg.waitForTimeout(300);
   assert.equal(await pg.evaluate(() => DBX.wa_senders[0].active), false);
+  await pg.fill('#s-frwait', '7');
   await pg.fill('#s-frto', 'ops@example.com, boss@example.com'); await pg.click('#saveS'); await pg.waitForTimeout(500);
+  assert.equal(await pg.evaluate(() => DBX.settings[0].data.fieldWaitMin), 7);
   assert.deepEqual(await pg.evaluate(() => DBX.settings[0].data.fieldReportTo), ['ops@example.com', 'boss@example.com']);
   await pg.close();
 }

@@ -2,7 +2,7 @@
 // Everything outside (database, WhatsApp, speech-to-text, Claude, email) comes in through `deps`, so the tests can
 // run this with fakes (tests/wa.test.mjs) and index.ts runs it with the real services.
 import { normPhone, laDate, addDays, matchJob, missingOf, nextQuestion, QUESTIONS, confirmQuestion, dueAt, confirmEs, aiPrompt,
-  parseJson, mergeFields, reportEmail, needsNowEmail, recipientsOf, isYes, isNo, QUIET_OPEN_MIN, type Fields, type Visit, type Job } from './logic.ts';
+  parseJson, mergeFields, reportEmail, needsNowEmail, recipientsOf, waitMinOf, isYes, isNo, QUIET_OPEN_MIN, type Fields, type Visit, type Job } from './logic.ts';
 
 export type Report = { id: string; sender_phone: string; sender_name?: string | null; crew_name?: string | null; status: string; num?: string | null;
   job_no?: string | null; visit_id?: string | null; work_date?: string | null; started_at?: string; last_msg_at?: string; due_at?: string | null;
@@ -48,7 +48,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     let r = await d.db.openReport(phone);
     if (r && r.due_at && Date.parse(r.due_at) < now.getTime()) { await finalize(r, d); r = null; }   // the sweep didn't get to it yet
     // a photo right after a report was sent goes with that report
-    if (!r && m.type === 'image') { const last = await d.db.lastFinal(phone, new Date(now.getTime() - QUIET_OPEN_MIN * 60000).toISOString());
+    if (!r && m.type === 'image') { const last = await d.db.lastFinal(phone, new Date(now.getTime() - 15 * 60000).toISOString());
       if (last) { const path = await saveMedia(last.id, m, d); await d.db.saveReport(last.id, { photo_paths: [...last.photo_paths, path] });
         await d.db.updateMessage(m.id, { report_id: last.id, media_path: path, body: m.image?.caption || null }); return 'photo added to the last report'; } }
     if (!r) r = await d.db.newReport({ sender_phone: phone, sender_name: who.name || profileName, crew_name: who.crew_name || null, transcript_es: '', report: {}, missing: [], asked: [], audio_paths: [], photo_paths: [] });
@@ -112,7 +112,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     const saved = await d.db.saveReport(r.id, { ...patch, report: f, num, job_no: jobNo, visit_id: visitId, work_date: workDate || today,
       candidate_num: cand, asked, missing, pending_q: ask, urgent: !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length),
       // the long wait is only for an open question; once he has answered, the report goes ~3 minutes after his last message
-      due_at: dueAt(ask || cand ? ['open question'] : [], now).toISOString() });
+      due_at: dueAt(ask || cand ? ['open question'] : [], now, waitMinOf(await d.db.settings())).toISOString() });
     if (ask) await sendLogged(phone, ask, saved.id, d, true);
     else if (prevQ && !cand) await sendLogged(phone, 'Anotado ✅. Si quieres agregar algo, mándalo ahora; en unos minutos envío el reporte a la oficina.', saved.id, d);
     return ask ? 'asked: ' + ask : 'saved';

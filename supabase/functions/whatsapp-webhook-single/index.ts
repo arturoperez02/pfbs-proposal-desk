@@ -33,7 +33,7 @@ export type Visit = { id: string; num: string | null; job_no?: string | null; vi
 export type Job = { num: string; hcp_job?: string | null; property?: string | null; site_address?: string | null; status?: string };
 
 export const QUIET_DONE_MIN = 3;      // complete: wait a little for a last photo
-export const QUIET_OPEN_MIN = 15;     // something missing: wait this long for an answer, then send what we have
+export const QUIET_OPEN_MIN = 5;      // a question is open: wait this long for an answer, then send what we have (Settings → fieldWaitMin)
 
 export const normPhone = (p: unknown) => String(p ?? '').replace(/\D/g, '');
 
@@ -135,7 +135,8 @@ export function confirmQuestion(jobNo: string | null | undefined, addr: string |
   const a = String(addr || '').split('\n')[0].split(',')[0].trim();
   return `¿Es el trabajo${jobNo ? ' #' + jobNo : ''}${a ? ' en ' + a : ''}? Responde sí o no.`;
 }
-export const dueAt = (missing: string[], now: Date) => new Date(now.getTime() + (missing.length ? QUIET_OPEN_MIN : QUIET_DONE_MIN) * 60000);
+export const dueAt = (missing: string[], now: Date, openMin = QUIET_OPEN_MIN) => new Date(now.getTime() + (missing.length ? openMin : QUIET_DONE_MIN) * 60000);
+export const waitMinOf = (s: Record<string, any> | null | undefined) => { const n = Number(s?.fieldWaitMin); return n >= 1 && n <= 60 ? n : QUIET_OPEN_MIN; };
 
 // the short Spanish "got it" back to the tech: job # + what the next visit needs; nothing about the client
 export function confirmEs(f: Fields, jobNo: string | null | undefined, missing: string[]): string {
@@ -289,7 +290,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     let r = await d.db.openReport(phone);
     if (r && r.due_at && Date.parse(r.due_at) < now.getTime()) { await finalize(r, d); r = null; }   // the sweep didn't get to it yet
     // a photo right after a report was sent goes with that report
-    if (!r && m.type === 'image') { const last = await d.db.lastFinal(phone, new Date(now.getTime() - QUIET_OPEN_MIN * 60000).toISOString());
+    if (!r && m.type === 'image') { const last = await d.db.lastFinal(phone, new Date(now.getTime() - 15 * 60000).toISOString());
       if (last) { const path = await saveMedia(last.id, m, d); await d.db.saveReport(last.id, { photo_paths: [...last.photo_paths, path] });
         await d.db.updateMessage(m.id, { report_id: last.id, media_path: path, body: m.image?.caption || null }); return 'photo added to the last report'; } }
     if (!r) r = await d.db.newReport({ sender_phone: phone, sender_name: who.name || profileName, crew_name: who.crew_name || null, transcript_es: '', report: {}, missing: [], asked: [], audio_paths: [], photo_paths: [] });
@@ -353,7 +354,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     const saved = await d.db.saveReport(r.id, { ...patch, report: f, num, job_no: jobNo, visit_id: visitId, work_date: workDate || today,
       candidate_num: cand, asked, missing, pending_q: ask, urgent: !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length),
       // the long wait is only for an open question; once he has answered, the report goes ~3 minutes after his last message
-      due_at: dueAt(ask || cand ? ['open question'] : [], now).toISOString() });
+      due_at: dueAt(ask || cand ? ['open question'] : [], now, waitMinOf(await d.db.settings())).toISOString() });
     if (ask) await sendLogged(phone, ask, saved.id, d, true);
     else if (prevQ && !cand) await sendLogged(phone, 'Anotado ✅. Si quieres agregar algo, mándalo ahora; en unos minutos envío el reporte a la oficina.', saved.id, d);
     return ask ? 'asked: ' + ask : 'saved';

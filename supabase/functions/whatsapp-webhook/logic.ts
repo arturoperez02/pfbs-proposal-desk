@@ -16,7 +16,7 @@ export type Visit = { id: string; num: string | null; job_no?: string | null; vi
 export type Job = { num: string; hcp_job?: string | null; property?: string | null; site_address?: string | null; status?: string };
 
 export const QUIET_DONE_MIN = 3;      // complete: wait a little for a last photo
-export const QUIET_OPEN_MIN = 15;     // something missing: wait this long for an answer, then send what we have
+export const QUIET_OPEN_MIN = 5;      // a question is open: wait this long for an answer, then send what we have (Settings → fieldWaitMin)
 
 export const normPhone = (p: unknown) => String(p ?? '').replace(/\D/g, '');
 
@@ -118,7 +118,8 @@ export function confirmQuestion(jobNo: string | null | undefined, addr: string |
   const a = String(addr || '').split('\n')[0].split(',')[0].trim();
   return `¿Es el trabajo${jobNo ? ' #' + jobNo : ''}${a ? ' en ' + a : ''}? Responde sí o no.`;
 }
-export const dueAt = (missing: string[], now: Date) => new Date(now.getTime() + (missing.length ? QUIET_OPEN_MIN : QUIET_DONE_MIN) * 60000);
+export const dueAt = (missing: string[], now: Date, openMin = QUIET_OPEN_MIN) => new Date(now.getTime() + (missing.length ? openMin : QUIET_DONE_MIN) * 60000);
+export const waitMinOf = (s: Record<string, any> | null | undefined) => { const n = Number(s?.fieldWaitMin); return n >= 1 && n <= 60 ? n : QUIET_OPEN_MIN; };
 
 // the short Spanish "got it" back to the tech: job # + what the next visit needs; nothing about the client
 export function confirmEs(f: Fields, jobNo: string | null | undefined, missing: string[]): string {

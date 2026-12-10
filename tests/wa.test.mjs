@@ -142,10 +142,12 @@ const FULL = { job_no: '4471', status: 'return', remaining: 'East side, floors 1
   assert.equal(W.reports[0].urgent, true);
 }
 
-// 11. no answer for 15 minutes → sent with what's known, the missing parts named (and told to Rigo)
+// 11. no answer for 5 minutes (Settings can change it) → sent with what's known, the missing parts named (and told to Rigo)
 {
   const W = world(); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } }); await W.text('Trabajo 4471, quedó a medias, sin problemas');
-  W.tick(10); assert.equal(await sweep(W.d), 0); W.tick(6); assert.equal(await sweep(W.d), 1);
+  W.tick(4); assert.equal(await sweep(W.d), 0); W.tick(2); assert.equal(await sweep(W.d), 1);
+  const Z = world(); Z.settings.fieldWaitMin = 10; Z.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } }); await Z.text('Trabajo 4471, a medias');
+  Z.tick(6); assert.equal(await sweep(Z.d), 0, 'waits the minutes set in Settings'); Z.tick(5); assert.equal(await sweep(Z.d), 1);
   assert.match(W.mails[0].html, /Not reported:<\/b> crew &amp; hours/); assert.match(W.texts.at(-1).text, /No se reportó: horas/);
 }
 
