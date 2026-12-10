@@ -327,6 +327,15 @@ match him). Messages from any other number are ignored and not stored. Type the 
 4. Under **Webhook fields**, **Subscribe** to `messages`.
 5. If the app is still in Development mode, switch it to **Live** (App settings), or messages from Rigo's phone won't arrive.
 
+### 7b. Connect the WhatsApp account to the app (one time; real messages don't arrive without it)
+Meta's screens connect the webhook to the *app*, but the *Messaging account* that owns the number must also be told to
+send its messages to the app. In the CRM: Settings → WhatsApp field reports → **🔗 Connect WhatsApp**.
+- It must say **✅ Connected**. If it asks for an ID, use the **Messaging account** ID
+  (Business settings → Business assets → **Messaging accounts** → PFBUILDINGSERVICES → ID), not the "WhatsApp account" ID.
+- The system user (PFBS_CRM) needs **full control on the Messaging account too** (Messaging accounts → People → Assign people),
+  not only on the WhatsApp account and the app. After adding it, generate a new token and save it as `WA_TOKEN`.
+- The button lists the token's permissions; it needs `whatsapp_business_management` and `whatsapp_business_messaging`.
+
 ### 8. The every-2-minutes check (finishes reports when Rigo stops talking)
 SQL Editor (Database → Extensions: turn on `pg_cron` and `pg_net` first), replace the two values:
 ```sql
