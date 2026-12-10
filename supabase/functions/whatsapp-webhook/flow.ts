@@ -2,7 +2,7 @@
 // Everything outside (database, WhatsApp, speech-to-text, Claude, email) comes in through `deps`, so the tests can
 // run this with fakes (tests/wa.test.mjs) and index.ts runs it with the real services.
 import { normPhone, laDate, addDays, matchJob, missingOf, nextQuestion, QUESTIONS, confirmQuestion, dueAt, confirmEs, aiPrompt,
-  parseJson, mergeFields, reportEmail, isYes, isNo, QUIET_OPEN_MIN, type Fields, type Visit, type Job } from './logic.ts';
+  parseJson, mergeFields, reportEmail, needsNowEmail, recipientsOf, isYes, isNo, QUIET_OPEN_MIN, type Fields, type Visit, type Job } from './logic.ts';
 
 export type Report = { id: string; sender_phone: string; sender_name?: string | null; crew_name?: string | null; status: string; num?: string | null;
   job_no?: string | null; visit_id?: string | null; work_date?: string | null; started_at?: string; last_msg_at?: string; due_at?: string | null;
@@ -26,7 +26,9 @@ export type Deps = {
     signedUrl(path: string, seconds: number): Promise<string | null>;
     settings(): Promise<Record<string, any>>;
   };
-  wa: { send(to: string, text: string): Promise<void>; media(id: string): Promise<{ bytes: Uint8Array; mime: string }> };
+  wa: { send(to: string, text: string): Promise<void>; media(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
+    sendAudio?(to: string, bytes: Uint8Array, mime: string): Promise<void> };
+  tts?(text: string): Promise<{ bytes: Uint8Array; mime: string }>;   // questions to the tech as a Spanish voice note (+ the text under it)
   stt(bytes: Uint8Array, mime: string): Promise<string>;
   ai(prompt: string): Promise<string>;
   mail(to: string[], subject: string, html: string): Promise<void>;
@@ -56,7 +58,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
       const media = await d.wa.media((m.audio || m.voice).id);
       said = (await d.stt(media.bytes, media.mime)).trim();
       await d.db.updateMessage(m.id, { report_id: r.id, media_path: path, body: said || null });
-      if (!said) { await d.db.saveReport(r.id, { ...patch, last_msg_at: now.toISOString() }); await d.wa.send(phone, 'No pude escuchar bien la nota de voz. ¿La puedes repetir o escribir?'); return 'audio not understood'; }
+      if (!said) { await d.db.saveReport(r.id, { ...patch, last_msg_at: now.toISOString() }); await sendLogged(phone, 'No pude escuchar bien la nota de voz. ¿La puedes repetir o escribir?', r.id, d, true); return 'audio not understood'; }
       said = '🎙 ' + said;
     } else if (m.type === 'text') { said = String(m.text?.body || '').trim(); await d.db.updateMessage(m.id, { report_id: r.id, body: said });
     } else if (m.type === 'image') { const path = await saveMedia(r.id, m, d); patch.photo_paths = [...r.photo_paths, path]; said = m.image?.caption ? '📷 ' + m.image.caption : '';
@@ -92,12 +94,24 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     if (num) { const j = (await d.db.jobs([num]))[0]; jobNo = j?.hcp_job || jobNo;
       if (!visitId) { const v = visits.filter((x) => x.num === num).sort((a, b) => Math.abs(Date.parse(a.visit_date) - Date.parse(today)) - Math.abs(Date.parse(b.visit_date) - Date.parse(today)))[0];
         if (v) { visitId = v.id; workDate = today >= v.visit_date && today <= (v.end_date || v.visit_date) ? today : v.visit_date; } } }
+    // NEEDS NOW: anything new the crew needs today is emailed right away (once per item), the report goes on as usual
+    const nowItems = (f.needs_now || []).filter((x) => x && !(f0.needs_now_sent || []).includes(x));
+    if (nowItems.length) {
+      const to = recipientsOf(await d.db.settings()); const j = num ? (await d.db.jobs([num]))[0] : null;
+      const e = needsNowEmail({ items: nowItems, jobNo: jobNo || j?.hcp_job || f.job_no, property: j?.property, address: (j?.site_address || f.address || '').split('\n')[0],
+        sender: r.sender_name, said: plain, crmUrl: d.crmUrl ? `${d.crmUrl}${num ? '#job=' + num : ''}` : undefined });
+      let mailed = false;
+      try { if (to.length) { await d.mail(to, e.subject, e.html); f.needs_now_sent = [...(f0.needs_now_sent || []), ...nowItems]; mailed = true; } }
+      catch (err) { console.error('needs now email', (err as Error)?.message); }
+      if (mailed) { const es = (f.needs_now_es || []).length === (f.needs_now || []).length ? (f.needs_now_es || []).filter((_, k) => nowItems.includes((f.needs_now || [])[k])) : [];
+        try { await sendLogged(phone, `📣 Ya le avisé a la oficina${es.length ? ': ' + es.join(', ') : ''}.`, r.id, d); } catch (_) { /* the email went out either way */ } }
+    } else if (f0.needs_now_sent) f.needs_now_sent = f0.needs_now_sent;
     const missing = missingOf(f, !!num);
     if (!ask && !cand) { const k = nextQuestion(missing, asked); if (k) { ask = QUESTIONS[k]; asked.push(k); } }
     const saved = await d.db.saveReport(r.id, { ...patch, report: f, num, job_no: jobNo, visit_id: visitId, work_date: workDate || today,
       candidate_num: cand, asked, missing, pending_q: ask, urgent: !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length),
       due_at: dueAt(cand ? ['job'] : missing, now).toISOString() });
-    if (ask) await sendLogged(phone, ask, saved.id, d);
+    if (ask) await sendLogged(phone, ask, saved.id, d, true);
     return ask ? 'asked: ' + ask : 'saved';
   } catch (e) {
     await d.db.updateMessage(m.id, { error: String((e as Error)?.message || e).slice(0, 500) });
@@ -110,7 +124,9 @@ async function saveMedia(reportId: string, m: any, d: Deps, part?: any): Promise
   const path = `${reportId}/${m.id}.${extOf(media.mime || p.mime_type || '')}`;
   await d.db.upload(path, media.bytes, media.mime || p.mime_type || 'application/octet-stream'); return path;
 }
-async function sendLogged(to: string, text: string, reportId: string, d: Deps) {
+// voice = a question: Rigo gets it as a Spanish voice note first, then the same text under it (loud roofs); text only if the voice fails
+async function sendLogged(to: string, text: string, reportId: string, d: Deps, voice = false) {
+  if (voice && d.tts && d.wa.sendAudio) { try { const a = await d.tts(text); await d.wa.sendAudio(to, a.bytes, a.mime); } catch (e) { console.error('voice question', (e as Error)?.message); } }
   await d.wa.send(to, text);
   try { await d.db.claimMessage('out-' + reportId + '-' + d.now().getTime(), { from_phone: to, kind: 'out', report_id: reportId, body: text }); } catch (_) { /* log only */ }
 }
@@ -123,7 +139,7 @@ export async function finalize(r: Report, d: Deps): Promise<string> {
   const v = visits[0];
   const sign = async (L: string[]) => (await Promise.all(L.map((p) => d.db.signedUrl(p, 30 * 86400)))).filter(Boolean) as string[];
   const s = await d.db.settings();
-  const to = (Array.isArray(s.fieldReportTo) ? s.fieldReportTo : String(s.fieldReportTo || '').split(/[,;\s]+/)).map((x: string) => x.trim()).filter((x: string) => x.includes('@'));
+  const to = recipientsOf(s);
   const mail = reportEmail({ f, jobNo: r.job_no || job?.hcp_job, num: r.num, property: job?.property, address: (v?.address || job?.site_address || f.address || '').split('\n')[0],
     workDate: r.work_date, crewLead: v?.supervisor || r.crew_name || r.sender_name, sender: r.sender_name, missing, transcript: r.transcript_es,
     sentAt: new Date(r.started_at || now).toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }), audio: await sign(r.audio_paths || []), photos: await sign(r.photo_paths || []),

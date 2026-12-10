@@ -8,6 +8,7 @@ export type Fields = {
   issues?: { safety?: string[]; equipment?: string[]; property?: string[]; none?: boolean };
   crew?: { techs?: number | null; hours_each?: number | null; total_hours?: number | null; names?: string[] };
   client_requests?: string[]; urgent?: boolean; urgent_items?: string[];
+  needs_now?: string[]; needs_now_es?: string[]; needs_now_sent?: string[];   // things the crew needs TODAY (emailed at once, once each)
   english?: string; summary_en?: string; resumen_es?: string;
 };
 export type Visit = { id: string; num: string | null; job_no?: string | null; visit_date: string; end_date?: string | null;
@@ -152,6 +153,8 @@ Reply with JSON only, no other text. Use null / [] when he did not say it. Never
  "client_requests":["anything the client / building asked for on site (possible new work), English"],
  "urgent":true if anything is a safety issue, broken equipment, property damage or needs action today,
  "urgent_items":["English"],
+ "needs_now":["English: what the crew needs TODAY to keep working right now, e.g. ran out of chemical, need more rope, need one more tech, the lift was not delivered. Short, one item each. [] if nothing"],
+ "needs_now_es":["the same items in short simple Spanish, same order"],
  "english":"a clean, faithful English translation of everything he said, in order",
  "summary_en":"2–3 sentence English summary for operations",
  "resumen_es":"one short sentence in simple Spanish for the crew lead: what the next visit needs (or 'todo listo' if nothing). No client names."}`;
@@ -173,6 +176,19 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&
 const STATUS: Record<string, string> = { completed: 'Completed', partial: 'Partially completed', return: 'Needs a return visit' };
 const MISS: Record<string, string> = { job: 'which job', status: 'job status', hours: 'crew & hours', issues: 'issues on site' };
 
+// "NEEDS NOW": a short email the moment the crew says they need something today (the full report follows later)
+export function needsNowEmail(r: { items: string[]; jobNo?: string | null; property?: string | null; address?: string | null; sender?: string | null; said?: string; crmUrl?: string }) {
+  const what = r.items.join(', ');
+  const subject = `NEEDS NOW: Job #${r.jobNo || '?'} - ${what.length > 70 ? what.slice(0, 67) + '…' : what}`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:720px">
+<div style="background:#E65100;color:#fff;padding:10px 14px;border-radius:6px;margin-bottom:12px"><b>NEEDS NOW</b> — the crew needs this today<ul style="margin:6px 0 0">${r.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+<p>Job #<b>${esc(r.jobNo || 'not matched yet')}</b>${r.property ? ' · ' + esc(r.property) : ''}${r.address ? '<br>' + esc(r.address) : ''}<br>From: ${esc(r.sender || '')}</p>
+${r.said ? `<p style="color:#555;font-size:12px">What he said (Spanish):<br>${esc(r.said)}</p>` : ''}
+<p style="font-size:12px">The full field report follows when he's done.${r.crmUrl ? ` <a href="${esc(r.crmUrl)}">Open in the CRM</a>` : ''}</p></div>`;
+  return { subject, html };
+}
+export const recipientsOf = (s: Record<string, any>) => (Array.isArray(s.fieldReportTo) ? s.fieldReportTo : String(s.fieldReportTo || '').split(/[,;\s]+/)).map((x: string) => String(x).trim()).filter((x: string) => x.includes('@'));
+
 // the internal email for operations; English, urgent items first, Rigo's Spanish + audio at the bottom
 export function reportEmail(r: { f: Fields; jobNo?: string | null; num?: string | null; property?: string | null; address?: string | null; workDate?: string | null;
   crewLead?: string | null; sender?: string | null; sentAt: string; missing: string[]; transcript: string; audio: string[]; photos: string[]; crmUrl?: string }) {
@@ -188,6 +204,7 @@ ${urgent ? `<div style="background:#C62828;color:#fff;padding:10px 14px;border-r
 <h2 style="margin:0 0 6px;color:#1F2A5C">Field Report — Job #${esc(r.jobNo || '?')}</h2>
 <table style="border-collapse:collapse;margin-bottom:10px">${row('Job #', r.jobNo || 'not matched yet')}${row('Property', r.property)}${row('Address', r.address)}${row('Date', r.workDate)}${row('Crew lead', r.crewLead)}${row('Sent by', r.sender)}${row('Time sent', r.sentAt)}</table>
 ${r.missing.length ? `<p style="color:#B05A00"><b>Not reported:</b> ${esc(r.missing.map((k) => MISS[k] || k).join(', '))}</p>` : ''}
+${f.needs_now?.length ? `<div style="background:#FFF0E0;border:1px solid #E65100;padding:8px 12px;border-radius:6px;margin:8px 0"><b>Needed today (already emailed as NEEDS NOW):</b><ul style="margin:4px 0 0">${f.needs_now.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
 <h3 style="color:#1F2A5C;margin:14px 0 4px">Job status</h3><p><b>${esc(STATUS[f.status || ''] || 'Not reported')}</b>${f.remaining ? `<br>What's left: ${esc(f.remaining)}` : ''}</p>
 <h3 style="color:#1F2A5C;margin:14px 0 4px">Next visit needs</h3>
 <p>Materials:</p>${list(n.materials)}<p>Equipment:</p>${list(n.equipment)}

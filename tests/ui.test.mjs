@@ -2914,6 +2914,10 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
         issues: { safety: ['Roof anchor on the east corner is loose'], equipment: [], property: ['Cracked pane, 3rd floor'], none: false },
         crew: { techs: 3, hours_each: 7.5, total_hours: 22.5, names: [] }, client_requests: ['Manager asked for a quote on pressure washing the garage'],
         urgent: true, urgent_items: ['Roof anchor on the east corner is loose'], english: 'We finished half of the north side.', summary_en: 'Half the north side done; two drops left.' } },
+    { id: 'fr3', sender_phone: '16505550101', sender_name: 'Rigo', status: 'collecting', num: 'PFBS-2990', job_no: '4471', work_date: D(0), started_at: new Date().toISOString(), urgent: false, missing: [], asked: [], audio_paths: [], photo_paths: [], transcript_es: 'se acabó el jabón',
+      report: { status: 'partial', needs_now: ['2 gallons of soap'], needs_now_sent: ['2 gallons of soap'], crew: {}, issues: {} } },
+    { id: 'fr4', sender_phone: '16505550101', sender_name: 'Rigo', status: 'final', num: 'PFBS-2990', job_no: '4471', work_date: D(-5), started_at: new Date(Date.now() - 5 * 864e5).toISOString(), urgent: false, missing: [], asked: [], audio_paths: [], photo_paths: [], transcript_es: 'todo bien',
+      report: { status: 'completed', crew: {}, issues: { none: true }, summary_en: 'Old quiet report.' } },
     { id: 'fr2', sender_phone: '16505550101', sender_name: 'Rigo', status: 'final', num: null, job_no: null, work_date: D(0), started_at: new Date().toISOString(), finalized_at: new Date().toISOString(),
       urgent: false, missing: ['job'], asked: ['job'], audio_paths: [], photo_paths: [], transcript_es: 'Todo bien', email_error: 'No recipients: set them in the CRM (Settings → WhatsApp field reports).',
       report: { status: 'completed', issues: { none: true }, crew: {}, client_requests: [], summary_en: 'All good at an unknown site.' } }];
@@ -2924,6 +2928,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.goto(BASE + '#job=PFBS-2990'); await pg.waitForTimeout(1200);
   // My to-do: urgent, no job, leads (Owner)
   const todo = await pg.textContent('#todo-home');
+  assert.match(todo, /Needs now from the field/);
   assert.match(todo, /Urgent field reports/); assert.match(todo, /Field reports with no job/); assert.match(todo, /Leads from the field/);
   // the job drawer: Field notes
   await pg.waitForSelector('#drawer [data-dtab="job"]', T); await pg.click('#drawer [data-dtab="job"]'); await pg.waitForSelector('[data-fr="fr1"]', T);
@@ -2932,6 +2937,10 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   assert.match(card, /Partially completed/); assert.match(card, /3 tech\(s\) × 7\.5 h = 22\.5 h/);
   assert.match(card, /Next visit needs[\s\S]*Two drops on the north side[\s\S]*2 gallons of Fake Clean[\s\S]*Roof key from the guard/);
   assert.match(card, /Client requests heard on site[\s\S]*pressure washing the garage/);
+  assert.match(await pg.textContent('[data-fr="fr3"]'), /Needs now[\s\S]*2 gallons of soap/);
+  assert.equal(await pg.$eval('[data-fr="fr4"]', d => d.open), false, 'an older quiet report starts as one line');
+  assert.match(await pg.textContent('[data-fr="fr4"] summary'), /Rigo[\s\S]*Completed/);
+  await pg.click('[data-fr="fr4"] summary'); assert.equal(await pg.$eval('[data-fr="fr4"]', d => d.open), true, 'click opens it');
   assert.doesNotMatch(await pg.textContent('[data-fr="fr1"] .frsteps, [data-fr="fr1"] .jrsteps'), /Not emailed/);
   await pg.click('[data-fr="fr1"] [data-fra="seen"]'); await pg.waitForTimeout(300);
   assert.ok(await pg.evaluate(() => !!DBX.field_reports[0].seen_at), 'Got it marks the urgent report seen');
@@ -2964,7 +2973,7 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.click('#todo-home [data-tdg="Field reports with no job"]'); await pg.click('#todo-home [data-td-fr="fr2"]'); await pg.waitForSelector('dialog.frdlg', T);
   assert.match(await pg.textContent('dialog.frdlg'), /No recipients/);
   await pg.fill('#frNum', 'PFBS-2991'); await pg.click('[data-fra="link"]'); await pg.waitForTimeout(400);
-  assert.equal(await pg.evaluate(() => DBX.field_reports[1].num), 'PFBS-2991'); assert.equal(await pg.evaluate(() => DBX.field_reports[1].job_no), '4480');
+  assert.equal(await pg.evaluate(() => DBX.field_reports.find(x => x.id === 'fr2').num), 'PFBS-2991'); assert.equal(await pg.evaluate(() => DBX.field_reports.find(x => x.id === 'fr2').job_no), '4480');
   await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
   // Settings: allowlist add / pause and the recipients
   await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#waSenders .wasr[data-was]', T);

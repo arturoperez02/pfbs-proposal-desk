@@ -11,7 +11,7 @@
 // Deploy with "Verify JWT" OFF (Meta can't send one): every call is checked here instead.
 // Secrets (Supabase → Edge Functions → Secrets), never in the repo or the page:
 //   WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET, WA_VERIFY_TOKEN, OPENAI_API_KEY, ANTHROPIC_API_KEY,
-//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER, WA_CRON_SECRET; optional CRM_URL, FIELD_MODEL, STT_MODEL
+//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER, WA_CRON_SECRET; optional CRM_URL, FIELD_MODEL, STT_MODEL, TTS_MODEL, TTS_VOICE
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 // ---- logic.ts ----
@@ -25,6 +25,7 @@ export type Fields = {
   issues?: { safety?: string[]; equipment?: string[]; property?: string[]; none?: boolean };
   crew?: { techs?: number | null; hours_each?: number | null; total_hours?: number | null; names?: string[] };
   client_requests?: string[]; urgent?: boolean; urgent_items?: string[];
+  needs_now?: string[]; needs_now_es?: string[]; needs_now_sent?: string[];   // things the crew needs TODAY (emailed at once, once each)
   english?: string; summary_en?: string; resumen_es?: string;
 };
 export type Visit = { id: string; num: string | null; job_no?: string | null; visit_date: string; end_date?: string | null;
@@ -169,6 +170,8 @@ Reply with JSON only, no other text. Use null / [] when he did not say it. Never
  "client_requests":["anything the client / building asked for on site (possible new work), English"],
  "urgent":true if anything is a safety issue, broken equipment, property damage or needs action today,
  "urgent_items":["English"],
+ "needs_now":["English: what the crew needs TODAY to keep working right now, e.g. ran out of chemical, need more rope, need one more tech, the lift was not delivered. Short, one item each. [] if nothing"],
+ "needs_now_es":["the same items in short simple Spanish, same order"],
  "english":"a clean, faithful English translation of everything he said, in order",
  "summary_en":"2–3 sentence English summary for operations",
  "resumen_es":"one short sentence in simple Spanish for the crew lead: what the next visit needs (or 'todo listo' if nothing). No client names."}`;
@@ -190,6 +193,19 @@ const esc = (s: unknown) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&
 const STATUS: Record<string, string> = { completed: 'Completed', partial: 'Partially completed', return: 'Needs a return visit' };
 const MISS: Record<string, string> = { job: 'which job', status: 'job status', hours: 'crew & hours', issues: 'issues on site' };
 
+// "NEEDS NOW": a short email the moment the crew says they need something today (the full report follows later)
+export function needsNowEmail(r: { items: string[]; jobNo?: string | null; property?: string | null; address?: string | null; sender?: string | null; said?: string; crmUrl?: string }) {
+  const what = r.items.join(', ');
+  const subject = `NEEDS NOW: Job #${r.jobNo || '?'} - ${what.length > 70 ? what.slice(0, 67) + '…' : what}`;
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111;max-width:720px">
+<div style="background:#E65100;color:#fff;padding:10px 14px;border-radius:6px;margin-bottom:12px"><b>NEEDS NOW</b> — the crew needs this today<ul style="margin:6px 0 0">${r.items.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+<p>Job #<b>${esc(r.jobNo || 'not matched yet')}</b>${r.property ? ' · ' + esc(r.property) : ''}${r.address ? '<br>' + esc(r.address) : ''}<br>From: ${esc(r.sender || '')}</p>
+${r.said ? `<p style="color:#555;font-size:12px">What he said (Spanish):<br>${esc(r.said)}</p>` : ''}
+<p style="font-size:12px">The full field report follows when he's done.${r.crmUrl ? ` <a href="${esc(r.crmUrl)}">Open in the CRM</a>` : ''}</p></div>`;
+  return { subject, html };
+}
+export const recipientsOf = (s: Record<string, any>) => (Array.isArray(s.fieldReportTo) ? s.fieldReportTo : String(s.fieldReportTo || '').split(/[,;\s]+/)).map((x: string) => String(x).trim()).filter((x: string) => x.includes('@'));
+
 // the internal email for operations; English, urgent items first, Rigo's Spanish + audio at the bottom
 export function reportEmail(r: { f: Fields; jobNo?: string | null; num?: string | null; property?: string | null; address?: string | null; workDate?: string | null;
   crewLead?: string | null; sender?: string | null; sentAt: string; missing: string[]; transcript: string; audio: string[]; photos: string[]; crmUrl?: string }) {
@@ -205,6 +221,7 @@ ${urgent ? `<div style="background:#C62828;color:#fff;padding:10px 14px;border-r
 <h2 style="margin:0 0 6px;color:#1F2A5C">Field Report — Job #${esc(r.jobNo || '?')}</h2>
 <table style="border-collapse:collapse;margin-bottom:10px">${row('Job #', r.jobNo || 'not matched yet')}${row('Property', r.property)}${row('Address', r.address)}${row('Date', r.workDate)}${row('Crew lead', r.crewLead)}${row('Sent by', r.sender)}${row('Time sent', r.sentAt)}</table>
 ${r.missing.length ? `<p style="color:#B05A00"><b>Not reported:</b> ${esc(r.missing.map((k) => MISS[k] || k).join(', '))}</p>` : ''}
+${f.needs_now?.length ? `<div style="background:#FFF0E0;border:1px solid #E65100;padding:8px 12px;border-radius:6px;margin:8px 0"><b>Needed today (already emailed as NEEDS NOW):</b><ul style="margin:4px 0 0">${f.needs_now.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
 <h3 style="color:#1F2A5C;margin:14px 0 4px">Job status</h3><p><b>${esc(STATUS[f.status || ''] || 'Not reported')}</b>${f.remaining ? `<br>What's left: ${esc(f.remaining)}` : ''}</p>
 <h3 style="color:#1F2A5C;margin:14px 0 4px">Next visit needs</h3>
 <p>Materials:</p>${list(n.materials)}<p>Equipment:</p>${list(n.equipment)}
@@ -250,7 +267,9 @@ export type Deps = {
     signedUrl(path: string, seconds: number): Promise<string | null>;
     settings(): Promise<Record<string, any>>;
   };
-  wa: { send(to: string, text: string): Promise<void>; media(id: string): Promise<{ bytes: Uint8Array; mime: string }> };
+  wa: { send(to: string, text: string): Promise<void>; media(id: string): Promise<{ bytes: Uint8Array; mime: string }>;
+    sendAudio?(to: string, bytes: Uint8Array, mime: string): Promise<void> };
+  tts?(text: string): Promise<{ bytes: Uint8Array; mime: string }>;   // questions to the tech as a Spanish voice note (+ the text under it)
   stt(bytes: Uint8Array, mime: string): Promise<string>;
   ai(prompt: string): Promise<string>;
   mail(to: string[], subject: string, html: string): Promise<void>;
@@ -280,7 +299,7 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
       const media = await d.wa.media((m.audio || m.voice).id);
       said = (await d.stt(media.bytes, media.mime)).trim();
       await d.db.updateMessage(m.id, { report_id: r.id, media_path: path, body: said || null });
-      if (!said) { await d.db.saveReport(r.id, { ...patch, last_msg_at: now.toISOString() }); await d.wa.send(phone, 'No pude escuchar bien la nota de voz. ¿La puedes repetir o escribir?'); return 'audio not understood'; }
+      if (!said) { await d.db.saveReport(r.id, { ...patch, last_msg_at: now.toISOString() }); await sendLogged(phone, 'No pude escuchar bien la nota de voz. ¿La puedes repetir o escribir?', r.id, d, true); return 'audio not understood'; }
       said = '🎙 ' + said;
     } else if (m.type === 'text') { said = String(m.text?.body || '').trim(); await d.db.updateMessage(m.id, { report_id: r.id, body: said });
     } else if (m.type === 'image') { const path = await saveMedia(r.id, m, d); patch.photo_paths = [...r.photo_paths, path]; said = m.image?.caption ? '📷 ' + m.image.caption : '';
@@ -316,12 +335,24 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
     if (num) { const j = (await d.db.jobs([num]))[0]; jobNo = j?.hcp_job || jobNo;
       if (!visitId) { const v = visits.filter((x) => x.num === num).sort((a, b) => Math.abs(Date.parse(a.visit_date) - Date.parse(today)) - Math.abs(Date.parse(b.visit_date) - Date.parse(today)))[0];
         if (v) { visitId = v.id; workDate = today >= v.visit_date && today <= (v.end_date || v.visit_date) ? today : v.visit_date; } } }
+    // NEEDS NOW: anything new the crew needs today is emailed right away (once per item), the report goes on as usual
+    const nowItems = (f.needs_now || []).filter((x) => x && !(f0.needs_now_sent || []).includes(x));
+    if (nowItems.length) {
+      const to = recipientsOf(await d.db.settings()); const j = num ? (await d.db.jobs([num]))[0] : null;
+      const e = needsNowEmail({ items: nowItems, jobNo: jobNo || j?.hcp_job || f.job_no, property: j?.property, address: (j?.site_address || f.address || '').split('\n')[0],
+        sender: r.sender_name, said: plain, crmUrl: d.crmUrl ? `${d.crmUrl}${num ? '#job=' + num : ''}` : undefined });
+      let mailed = false;
+      try { if (to.length) { await d.mail(to, e.subject, e.html); f.needs_now_sent = [...(f0.needs_now_sent || []), ...nowItems]; mailed = true; } }
+      catch (err) { console.error('needs now email', (err as Error)?.message); }
+      if (mailed) { const es = (f.needs_now_es || []).length === (f.needs_now || []).length ? (f.needs_now_es || []).filter((_, k) => nowItems.includes((f.needs_now || [])[k])) : [];
+        try { await sendLogged(phone, `📣 Ya le avisé a la oficina${es.length ? ': ' + es.join(', ') : ''}.`, r.id, d); } catch (_) { /* the email went out either way */ } }
+    } else if (f0.needs_now_sent) f.needs_now_sent = f0.needs_now_sent;
     const missing = missingOf(f, !!num);
     if (!ask && !cand) { const k = nextQuestion(missing, asked); if (k) { ask = QUESTIONS[k]; asked.push(k); } }
     const saved = await d.db.saveReport(r.id, { ...patch, report: f, num, job_no: jobNo, visit_id: visitId, work_date: workDate || today,
       candidate_num: cand, asked, missing, pending_q: ask, urgent: !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length),
       due_at: dueAt(cand ? ['job'] : missing, now).toISOString() });
-    if (ask) await sendLogged(phone, ask, saved.id, d);
+    if (ask) await sendLogged(phone, ask, saved.id, d, true);
     return ask ? 'asked: ' + ask : 'saved';
   } catch (e) {
     await d.db.updateMessage(m.id, { error: String((e as Error)?.message || e).slice(0, 500) });
@@ -334,7 +365,9 @@ async function saveMedia(reportId: string, m: any, d: Deps, part?: any): Promise
   const path = `${reportId}/${m.id}.${extOf(media.mime || p.mime_type || '')}`;
   await d.db.upload(path, media.bytes, media.mime || p.mime_type || 'application/octet-stream'); return path;
 }
-async function sendLogged(to: string, text: string, reportId: string, d: Deps) {
+// voice = a question: Rigo gets it as a Spanish voice note first, then the same text under it (loud roofs); text only if the voice fails
+async function sendLogged(to: string, text: string, reportId: string, d: Deps, voice = false) {
+  if (voice && d.tts && d.wa.sendAudio) { try { const a = await d.tts(text); await d.wa.sendAudio(to, a.bytes, a.mime); } catch (e) { console.error('voice question', (e as Error)?.message); } }
   await d.wa.send(to, text);
   try { await d.db.claimMessage('out-' + reportId + '-' + d.now().getTime(), { from_phone: to, kind: 'out', report_id: reportId, body: text }); } catch (_) { /* log only */ }
 }
@@ -347,7 +380,7 @@ export async function finalize(r: Report, d: Deps): Promise<string> {
   const v = visits[0];
   const sign = async (L: string[]) => (await Promise.all(L.map((p) => d.db.signedUrl(p, 30 * 86400)))).filter(Boolean) as string[];
   const s = await d.db.settings();
-  const to = (Array.isArray(s.fieldReportTo) ? s.fieldReportTo : String(s.fieldReportTo || '').split(/[,;\s]+/)).map((x: string) => x.trim()).filter((x: string) => x.includes('@'));
+  const to = recipientsOf(s);
   const mail = reportEmail({ f, jobNo: r.job_no || job?.hcp_job, num: r.num, property: job?.property, address: (v?.address || job?.site_address || f.address || '').split('\n')[0],
     workDate: r.work_date, crewLead: v?.supervisor || r.crew_name || r.sender_name, sender: r.sender_name, missing, transcript: r.transcript_es,
     sentAt: new Date(r.started_at || now).toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }), audio: await sign(r.audio_paths || []), photos: await sign(r.photo_paths || []),
@@ -402,11 +435,24 @@ function deps(): Deps {
     wa: {
       send: async (to, text) => { const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } }) }); if (!r.ok) throw new Error('WhatsApp send ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
+      sendAudio: async (to, bytes, mime) => {
+        const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', mime); fd.append('file', new Blob([bytes], { type: mime }), 'pregunta.mp3');
+        const up = await (await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/media`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}` }, body: fd })).json();
+        if (!up?.id) throw new Error('WhatsApp audio upload: ' + (up?.error?.message || 'no id'));
+        const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: up.id } }) }); if (!r.ok) throw new Error('WhatsApp audio ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
       media: async (id) => { const meta = await (await fetch(`${GRAPH}/${id}`, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } })).json();
         if (!meta?.url) throw new Error('WhatsApp media: no url');
         const f = await fetch(meta.url, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } }); if (!f.ok) throw new Error('WhatsApp media ' + f.status);
         return { bytes: new Uint8Array(await f.arrayBuffer()), mime: meta.mime_type || f.headers.get('content-type') || 'application/octet-stream' }; },
     },
+    tts: async (text) => { if (!env('OPENAI_API_KEY')) throw new Error('OPENAI_API_KEY is not set');
+      const say = text.replace(/[✅📣🎙📷]/gu, '').replace(/#(\d)/g, 'número $1');
+      const go = (model: string) => fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, voice: env('TTS_VOICE') || 'alloy', input: say, response_format: 'mp3', ...(model.startsWith('gpt') ? { instructions: 'Habla en español mexicano, claro, amable y a ritmo normal.' } : {}) }) });
+      let r = await go(env('TTS_MODEL') || 'gpt-4o-mini-tts'); if (!r.ok) r = await go('tts-1');
+      if (!r.ok) throw new Error('Text-to-speech ' + r.status + ' ' + (await r.text()).slice(0, 200));
+      return { bytes: new Uint8Array(await r.arrayBuffer()), mime: 'audio/mpeg' }; },
     stt: async (bytes, mime) => { if (!env('OPENAI_API_KEY')) throw new Error('OPENAI_API_KEY is not set');
       const fd = new FormData(); fd.append('file', new Blob([bytes], { type: mime }), /ogg|opus/.test(mime) ? 'note.ogg' : /mp4|m4a|aac/.test(mime) ? 'note.m4a' : 'note.mp3');
       fd.append('model', env('STT_MODEL') || 'whisper-1'); fd.append('language', 'es');

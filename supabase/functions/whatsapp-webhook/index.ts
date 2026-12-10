@@ -9,7 +9,7 @@
 // Deploy with "Verify JWT" OFF (Meta can't send one): every call is checked here instead.
 // Secrets (Supabase → Edge Functions → Secrets), never in the repo or the page:
 //   WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET, WA_VERIFY_TOKEN, OPENAI_API_KEY, ANTHROPIC_API_KEY,
-//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER, WA_CRON_SECRET; optional CRM_URL, FIELD_MODEL, STT_MODEL
+//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER, WA_CRON_SECRET; optional CRM_URL, FIELD_MODEL, STT_MODEL, TTS_MODEL, TTS_VOICE
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { verifySignature, messagesOf } from './logic.ts';
 import { handleMessage, sweep, type Deps } from './flow.ts';
@@ -48,11 +48,24 @@ function deps(): Deps {
     wa: {
       send: async (to, text) => { const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } }) }); if (!r.ok) throw new Error('WhatsApp send ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
+      sendAudio: async (to, bytes, mime) => {
+        const fd = new FormData(); fd.append('messaging_product', 'whatsapp'); fd.append('type', mime); fd.append('file', new Blob([bytes], { type: mime }), 'pregunta.mp3');
+        const up = await (await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/media`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}` }, body: fd })).json();
+        if (!up?.id) throw new Error('WhatsApp audio upload: ' + (up?.error?.message || 'no id'));
+        const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'audio', audio: { id: up.id } }) }); if (!r.ok) throw new Error('WhatsApp audio ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
       media: async (id) => { const meta = await (await fetch(`${GRAPH}/${id}`, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } })).json();
         if (!meta?.url) throw new Error('WhatsApp media: no url');
         const f = await fetch(meta.url, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } }); if (!f.ok) throw new Error('WhatsApp media ' + f.status);
         return { bytes: new Uint8Array(await f.arrayBuffer()), mime: meta.mime_type || f.headers.get('content-type') || 'application/octet-stream' }; },
     },
+    tts: async (text) => { if (!env('OPENAI_API_KEY')) throw new Error('OPENAI_API_KEY is not set');
+      const say = text.replace(/[✅📣🎙📷]/gu, '').replace(/#(\d)/g, 'número $1');
+      const go = (model: string) => fetch('https://api.openai.com/v1/audio/speech', { method: 'POST', headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, voice: env('TTS_VOICE') || 'alloy', input: say, response_format: 'mp3', ...(model.startsWith('gpt') ? { instructions: 'Habla en español mexicano, claro, amable y a ritmo normal.' } : {}) }) });
+      let r = await go(env('TTS_MODEL') || 'gpt-4o-mini-tts'); if (!r.ok) r = await go('tts-1');
+      if (!r.ok) throw new Error('Text-to-speech ' + r.status + ' ' + (await r.text()).slice(0, 200));
+      return { bytes: new Uint8Array(await r.arrayBuffer()), mime: 'audio/mpeg' }; },
     stt: async (bytes, mime) => { if (!env('OPENAI_API_KEY')) throw new Error('OPENAI_API_KEY is not set');
       const fd = new FormData(); fd.append('file', new Blob([bytes], { type: mime }), /ogg|opus/.test(mime) ? 'note.ogg' : /mp4|m4a|aac/.test(mime) ? 'note.m4a' : 'note.mp3');
       fd.append('model', env('STT_MODEL') || 'whisper-1'); fd.append('language', 'es');
