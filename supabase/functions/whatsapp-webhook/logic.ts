@@ -8,6 +8,7 @@ export type Fields = {
   issues?: { safety?: string[]; equipment?: string[]; property?: string[]; none?: boolean };
   crew?: { techs?: number | null; hours_each?: number | null; total_hours?: number | null; names?: string[] };
   client_requests?: string[]; urgent?: boolean; urgent_items?: string[];
+  kind?: 'update' | 'report' | null;   // update = mid-job note / asking for something; report = end of the day or job
   needs_now?: string[]; needs_now_es?: string[]; needs_now_sent?: string[];   // things the crew needs TODAY (emailed at once, once each)
   english?: string; summary_en?: string; resumen_es?: string;
 };
@@ -92,10 +93,14 @@ export function matchJob(o: { jobNo?: string | null; address?: string | null; cr
 export const isYes = (t: string) => /^\s*(s[ií]|sip|yes|correcto|claro|as[ií] es|ese mero|ese|afirmativo|ok)(?!\p{L})/iu.test(t || '');
 export const isNo = (t: string) => /^\s*(no|nel|nop|negativo|otro)(?!\p{L})/iu.test(t || '');
 
-// what's still missing: job, status, hours, issues (in that order)
+// what's still missing: job, status, hours, issues (in that order).
+// A mid-job update (still working, asking for material…) only needs the job: hours and problems are asked only when he
+// says the job is finished or they have to come back (Arturo 12/10: "it keeps asking how many techs when I only need soap").
+export const isUpdate = (f: Fields) => f.kind === 'update' || f.status === 'partial' || (!!f.needs_now?.length && f.status !== 'completed' && f.status !== 'return');
 export function missingOf(f: Fields, hasJob: boolean): string[] {
   const m: string[] = [];
   if (!hasJob) m.push('job');
+  if (isUpdate(f)) return m;
   if (!f.status) m.push('status');
   const c = f.crew || {};
   if (!(c.techs && (c.hours_each || c.total_hours))) m.push('hours');
@@ -146,6 +151,7 @@ ${transcript}
 """
 Reply with JSON only, no other text. Use null / [] when he did not say it. Never invent anything.
 {"job_no":"digits of the Job # he said, latest mention, or null","address":"the street address he said, or null",
+ "kind":"update" if this is a quick note while the job is still going (still working, asking for material or help, a heads-up), "report" if he is reporting the end of the day or of the job,
  "status":"completed" | "partial" | "return" | null  (still working / job in progress / quedó a medias = "partial"),
  "remaining":"in English: what is left to do, or null",
  "next":{"materials":["English"],"equipment":["English, e.g. 1 extra bosun chair, rope protectors"],"techs":number|null,"hours":number|null,"access":"English or null"},
@@ -194,7 +200,7 @@ export const recipientsOf = (s: Record<string, any>) => (Array.isArray(s.fieldRe
 export function reportEmail(r: { f: Fields; jobNo?: string | null; num?: string | null; property?: string | null; address?: string | null; workDate?: string | null;
   crewLead?: string | null; sender?: string | null; sentAt: string; missing: string[]; transcript: string; audio: string[]; photos: string[]; crmUrl?: string }) {
   const f = r.f || {}; const urgent = !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length);
-  const subject = `${urgent ? 'URGENT: ' : ''}Field Report - Job #${r.jobNo || '?'} - ${r.property || r.address || 'no job matched'}`;
+  const subject = `${urgent ? 'URGENT: ' : ''}Field ${isUpdate(f) ? 'Update' : 'Report'} - Job #${r.jobNo || '?'} - ${r.property || r.address || 'no job matched'}`;
   const list = (a?: string[]) => (a && a.length ? `<ul>${a.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p style="color:#777">None reported.</p>');
   const row = (k: string, v: unknown) => `<tr><td style="padding:3px 10px 3px 0;color:#555;white-space:nowrap">${k}</td><td style="padding:3px 0"><b>${esc(v || '—')}</b></td></tr>`;
   const n = f.next || {}, i = f.issues || {}, c = f.crew || {};

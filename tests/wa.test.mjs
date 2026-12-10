@@ -144,9 +144,9 @@ const FULL = { job_no: '4471', status: 'return', remaining: 'East side, floors 1
 
 // 11. no answer for 5 minutes (Settings can change it) → sent with what's known, the missing parts named (and told to Rigo)
 {
-  const W = world(); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } }); await W.text('Trabajo 4471, quedó a medias, sin problemas');
+  const W = world(); W.ai.push({ job_no: '4471', status: 'return', issues: { none: true } }); await W.text('Trabajo 4471, hay que regresar, sin problemas');
   W.tick(4); assert.equal(await sweep(W.d), 0); W.tick(2); assert.equal(await sweep(W.d), 1);
-  const Z = world(); Z.settings.fieldWaitMin = 10; Z.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } }); await Z.text('Trabajo 4471, a medias');
+  const Z = world(); Z.settings.fieldWaitMin = 10; Z.ai.push({ job_no: '4471', status: 'return', issues: { none: true } }); await Z.text('Trabajo 4471, hay que regresar');
   Z.tick(6); assert.equal(await sweep(Z.d), 0, 'waits the minutes set in Settings'); Z.tick(5); assert.equal(await sweep(Z.d), 1);
   assert.match(W.mails[0].html, /Not reported:<\/b> crew &amp; hours/); assert.match(W.texts.at(-1).text, /No se reportó: horas/);
 }
@@ -177,7 +177,7 @@ assert.match(reportEmail({ f: {}, missing: ['job'], transcript: '', audio: [], p
   await W.audio();
   assert.equal(W.mails.length, 1, 'the same item is not emailed twice');
   W.tick(4); await sweep(W.d);
-  assert.equal(W.mails.length, 2); assert.match(W.mails[1].subject, /^Field Report - Job #4471/); assert.match(W.mails[1].html, /Needed today \(already emailed as NEEDS NOW\)/);
+  assert.equal(W.mails.length, 2); assert.match(W.mails[1].subject, /^Field Update - Job #4471/); assert.match(W.mails[1].html, /Needed today \(already emailed as NEEDS NOW\)/);
 }
 
 // 14. questions go as a Spanish voice note AND the same text under it; text alone if the voice fails
@@ -193,14 +193,19 @@ assert.match(reportEmail({ f: {}, missing: ['job'], transcript: '', audio: [], p
   assert.ok(U.sent.every((x) => x.text), 'confirmation is text only');
 }
 
-// 15. job still in progress: he answers the hours question without hours → "Anotado" right away, report ~3 min later (not 15)
+// 15. job still in progress / asking for material: no hours or problems questions; goes ~3 min later as a "Field Update"
 {
-  const W = world(); W.stt.push('Trabajo 4471, seguimos trabajando, sin problemas'); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } });
-  assert.match(await W.audio(), /asked: ¿Cuántos técnicos/);
-  W.stt.push('todavía estamos en el trabajo, no sé las horas'); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } });
-  assert.equal(await W.audio(), 'saved'); assert.match(W.texts.at(-1).text, /^Anotado ✅/);
-  W.tick(4); assert.equal(await sweep(W.d), 1, 'sent about 3 minutes after his last message');
-  assert.match(W.mails[0].html, /Partially completed[\s\S]*/); assert.match(W.mails[0].html, /Not reported:<\/b> crew &amp; hours/);
+  const W = world(); W.stt.push('Trabajo 4471, seguimos trabajando, nos hace falta jabón para dos técnicos');
+  W.ai.push({ kind: 'update', job_no: '4471', status: 'partial', needs_now: ['Soap for 2 techs'], needs_now_es: ['jabón para 2 técnicos'], crew: {}, issues: {} });
+  await W.audio();
+  assert.ok(!W.texts.some((x) => /Cuántos técnicos|Hubo algún problema|Terminaron/.test(x.text)), 'nothing irrelevant asked');
+  assert.deepEqual(W.reports[0].missing, []);
+  W.tick(4); assert.equal(await sweep(W.d), 1);
+  const rep = W.mails.find((m) => /^Field Update - Job #4471/.test(m.subject)); assert.ok(rep, W.mails.map((m) => m.subject).join(' | '));
+  assert.doesNotMatch(rep.html, /Not reported/);
+  // the same for a quick note with no status at all, only a need
+  const X = world(); X.ai.push({ job_no: '4471', needs_now: ['1 more rope'], crew: {}, issues: {} }); await X.text('4471 necesito otra soga');
+  assert.ok(!X.texts.some((x) => /Cuántos técnicos|Terminaron/.test(x.text)));
 }
 
 console.log('wa: WhatsApp field reports passed');
