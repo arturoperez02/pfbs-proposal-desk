@@ -84,7 +84,7 @@ async function officeUser(req: Request): Promise<boolean> { return ['Owner', 'Ad
 
 // Settings → WhatsApp field reports → "Connect WhatsApp" (Owner/Admin): checks the phone number ID and tells the
 // WhatsApp Business Account to send its messages to this app (POST {waba}/subscribed_apps). Never returns the token.
-async function waConnect(): Promise<any> {
+async function waConnect(given?: string): Promise<any> {
   const G = 'https://graph.facebook.com/v21.0', T = env('WA_TOKEN'), H = { Authorization: `Bearer ${T}` };
   const out: any = { ok: false, steps: [] as string[] };
   if (!T || !env('WA_PHONE_ID')) { out.steps.push('WA_TOKEN or WA_PHONE_ID is missing in Supabase secrets.'); return out; }
@@ -92,8 +92,8 @@ async function waConnect(): Promise<any> {
   if (ph.error) { out.steps.push('Phone number ID check failed: ' + ph.error.message); return out; }
   out.phone = ph.display_phone_number; out.name = ph.verified_name; out.steps.push(`Phone number ID belongs to ${ph.display_phone_number} (${ph.verified_name || 'no name'}).`);
   const dbg = await (await fetch(`${G}/debug_token?input_token=${encodeURIComponent(T)}&access_token=${encodeURIComponent(T)}`)).json();
-  const wabas = [...new Set(((dbg?.data?.granular_scopes) || []).filter((g: any) => /^whatsapp_business_(management|messaging)$/.test(g.scope)).flatMap((g: any) => g.target_ids || []))] as string[];
-  if (!wabas.length) { out.steps.push('The token has no WhatsApp account attached. In Business settings → System users → Add assets, give it the WhatsApp account (full control), then generate a new token.'); return out; }
+  const wabas = [...new Set([...(given ? [String(given).replace(/\D/g, '')] : []), ...((dbg?.data?.granular_scopes) || []).filter((g: any) => /^whatsapp_business_(management|messaging)$/.test(g.scope)).flatMap((g: any) => g.target_ids || [])].filter(Boolean))] as string[];
+  if (!wabas.length) { out.needWaba = true; out.steps.push('The token has no WhatsApp account attached. In Business settings → System users → Add assets, give it the WhatsApp account (full control), then generate a new token.'); return out; }
   for (const w of wabas) {
     const nums = await (await fetch(`${G}/${w}/phone_numbers?fields=id,display_phone_number`, { headers: H })).json();
     const owns = (nums.data || []).some((n: any) => String(n.id) === String(env('WA_PHONE_ID')));
@@ -121,7 +121,7 @@ Deno.serve(async (req) => {
   if (!sig) {   // not from Meta: only the sweep is allowed
     let body: any = {}; try { body = JSON.parse(raw || '{}'); } catch (_) { /* */ }
     if (body.connect) { const r = await roleOf(req); if (!['Owner', 'Admin'].includes(r)) return json({ error: 'not allowed' }, 401);
-      try { return json(await waConnect()); } catch (e) { return json({ ok: false, steps: ['Error: ' + (e as Error)?.message] }); } }
+      try { return json(await waConnect(body.waba)); } catch (e) { return json({ ok: false, steps: ['Error: ' + (e as Error)?.message] }); } }
     if (!body.sweep) return json({ error: 'not allowed' }, 401);
     const cron = env('WA_CRON_SECRET') && req.headers.get('x-cron-secret') === env('WA_CRON_SECRET');
     if (!cron && !(await officeUser(req))) return json({ error: 'not allowed' }, 401);

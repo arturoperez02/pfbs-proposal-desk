@@ -6849,7 +6849,10 @@ async function waLoad(){ const box=$('#waSenders'); if(!box) return; const r=awa
     <button type="button" class="btn small" data-wa="add">+ Add</button></div>`; }
 document.addEventListener('click', async e=>{ const b=e.target.closest('[data-wa]'); if(!b) return; const row=b.closest('[data-was]'), phone=row?.dataset.was;
   if(b.dataset.wa==='connect'){ const o=$('#waConn'); o.textContent='Connecting…'; b.disabled=true;
-    try{ const r=await sb.functions.invoke('whatsapp-webhook',{body:{connect:true}}); b.disabled=false;
+    try{ const go=waba=>sb.functions.invoke('whatsapp-webhook',{body:{connect:true, waba}}); let r=await go();
+      if(!r.error && r.data && !r.data.ok && r.data.needWaba){ const w=prompt('WhatsApp Business Account ID\n(WhatsApp Manager → Overview, or Business settings → Accounts → WhatsApp accounts: the long number under the account name)');
+        if(w && w.replace(/\D/g,'')) r=await go(w.replace(/\D/g,'')); }
+      b.disabled=false;
       if(r.error){ o.innerHTML=`<span style="color:var(--bad)">Couldn't reach the function: ${esc(r.error.message||'')}. Is whatsapp-webhook deployed with the latest code?</span>`; return; }
       const d=r.data||{}; o.innerHTML=`<span style="color:${d.ok?'var(--good)':'var(--bad)'}">${d.ok?'✅ Connected. ':'⚠ Not connected. '}</span>${(d.steps||[]).map(esc).join(' ')}`; }
     catch(e){ b.disabled=false; o.textContent='Error: '+e.message; } return; }
