@@ -258,3 +258,96 @@ sign-in and emails them the code. You never use Supabase → Authentication → 
 It only works for the Owner / an Admin, and only creates sign-ins for emails already on the team list or the warehouse
 logins, so nobody else can make themselves an account.
 
+
+## WhatsApp field reports (update 047, Arturo 12/9)
+
+Rigo sends voice notes, texts and photos (in Spanish) to **PFBS Operaciones** on WhatsApp. The Supabase Edge Function
+`whatsapp-webhook` writes down each voice note, translates it, finds the job (Job # → address on today's / upcoming
+jobs → his only job today, asked as a yes/no question; it never guesses), asks him in Spanish for what's missing
+(one question at a time: job, status, crew & hours, problems), and when he stops for a few minutes (3 min when
+nothing is missing, 15 min otherwise) it saves an **internal** field report on the job, emails it to the people you
+pick, and answers him "Recibido ✅ …". Rigo never touches email. Client names, phones and emails are never sent to him.
+
+In the CRM: the job's **Job tab → 📱 Field notes** (urgent box, status, what the next visit needs, problems, crew &
+hours, client requests as leads, English + Spanish, audio + photos), the **visit editor** shows "Next visit needs",
+the job's hours card has **📱 Use Rigo's hours** (one click, you still check and Save hours), and My to-do lists
+urgent reports, reports with no job (link them there) and, for you, client requests heard on site.
+
+### 1. Database
+Run `sql/047_field_reports.sql` in the SQL Editor (after 046). It adds `wa_senders` (the phones allowed to send),
+`field_reports`, `wa_messages` and a private storage bucket `field-reports` for the audio and photos.
+
+### 2. In the CRM: who can send and who gets the email
+Settings → **WhatsApp field reports**: add Rigo's number (and yours, for testing) with his crew name (so his hours
+match him). Messages from any other number are ignored and not stored. Type the emails that get the reports
+(e.g. Oscar's) and Save settings.
+
+### 3. Meta (WhatsApp Cloud API): a permanent token
+1. business.facebook.com → **Business settings → Users → System users → Add**: name "PFBS CRM", role Admin.
+2. **Add assets** → Apps → "PFBS Operaciones" → Full control. Also **WhatsApp accounts** → your WhatsApp Business account → Full control.
+3. **Generate new token** → app "PFBS Operaciones", expiration **Never**, permissions `whatsapp_business_messaging`
+   and `whatsapp_business_management` → copy it (it's shown once). This is `WA_TOKEN`.
+4. developers.facebook.com → your app → **WhatsApp → API Setup**: copy the **Phone number ID** of +1 650-482-8603 (not the number itself). This is `WA_PHONE_ID`.
+5. **App settings → Basic → App secret → Show**: this is `WA_APP_SECRET` (used to check that every message really comes from Meta).
+6. Make up a long random word for `WA_VERIFY_TOKEN` (any text, e.g. from a password generator). You'll type it once more in step 7.
+
+### 4. Microsoft (sending the email from Outlook)
+1. entra.microsoft.com → **App registrations → New registration**: "PFBS Field Reports", single tenant, no redirect.
+2. **API permissions → Add → Microsoft Graph → Application permissions → Mail.Send** → **Grant admin consent**.
+3. **Certificates & secrets → New client secret** (24 months; put a reminder to renew it) → copy the **Value**.
+4. From **Overview** copy the Directory (tenant) ID and the Application (client) ID.
+5. Pick the mailbox it sends from, e.g. `operations@pfbuildingservices.com` (an existing mailbox or shared mailbox).
+   Optional but recommended: in Exchange PowerShell limit the app to that one mailbox with
+   `New-ApplicationAccessPolicy -AppId <client id> -PolicyScopeGroupId operations@pfbuildingservices.com -AccessRight RestrictAccess`.
+
+### 5. Speech-to-text and the AI
+- `OPENAI_API_KEY`: platform.openai.com → API keys (used only to write down the voice notes, Spanish).
+- `ANTHROPIC_API_KEY`: already set for the AI reader; the same key is used to understand and translate the note.
+
+### 6. Secrets (Supabase → Project settings → Edge Functions → Secrets). You type these; they are never in the repo or the page.
+| Name | What |
+|---|---|
+| `WA_TOKEN` | Meta system-user token (step 3.3) |
+| `WA_PHONE_ID` | Phone number ID (3.4) |
+| `WA_APP_SECRET` | App secret (3.5) |
+| `WA_VERIFY_TOKEN` | the word you made up (3.6) |
+| `OPENAI_API_KEY` | speech-to-text |
+| `ANTHROPIC_API_KEY` | (already there) |
+| `MS_TENANT_ID`, `MS_CLIENT_ID`, `MS_CLIENT_SECRET` | from step 4 |
+| `MS_SENDER` | the mailbox it sends from |
+| `WA_CRON_SECRET` | another made-up long word (for the every-2-minutes job below) |
+| optional `CRM_URL` | defaults to https://apps.pfbservices.com |
+
+### 7. Deploy the function and point WhatsApp at it
+1. Supabase → **Edge Functions → Deploy a new function → via editor**, name `whatsapp-webhook`, paste the three files
+   from `supabase/functions/whatsapp-webhook/` (`index.ts`, `flow.ts`, `logic.ts`) (or `supabase functions deploy whatsapp-webhook --no-verify-jwt`).
+2. In the function's **Details**, turn **Verify JWT OFF** (Meta can't sign in; the function checks Meta's signature itself).
+3. developers.facebook.com → your app → **WhatsApp → Configuration → Webhook → Edit**:
+   Callback URL `https://<your-project>.supabase.co/functions/v1/whatsapp-webhook`, Verify token = `WA_VERIFY_TOKEN` → **Verify and save**.
+4. Under **Webhook fields**, **Subscribe** to `messages`.
+5. If the app is still in Development mode, switch it to **Live** (App settings), or messages from Rigo's phone won't arrive.
+
+### 8. The every-2-minutes check (finishes reports when Rigo stops talking)
+SQL Editor (Database → Extensions: turn on `pg_cron` and `pg_net` first), replace the two values:
+```sql
+select cron.schedule('field-reports-sweep', '*/2 * * * *', $$
+  select net.http_post(
+    url := 'https://<your-project>.supabase.co/functions/v1/whatsapp-webhook',
+    headers := jsonb_build_object('Content-Type','application/json','x-cron-secret','<WA_CRON_SECRET>'),
+    body := '{"sweep":true}'::jsonb);
+$$);
+```
+Without it, reports still finish when Rigo sends his next message or when someone opens the CRM.
+
+### 9. Testing checklist (send from your own phone first: add it in step 2)
+- [ ] Meta "Verify and save" works (step 7.3) → the function answers the handshake.
+- [ ] A text from a number **not** on the list → no answer, nothing in the CRM.
+- [ ] Voice note in Spanish with a real Job #, status, techs and hours → about 3 minutes later "Recibido ✅ Trabajo #…" on WhatsApp, the email arrives (subject "Field Report - Job #… - <property>"), and the job's Job tab shows it under 📱 Field notes with the audio.
+- [ ] Voice note with only the street address → it finds the job (or asks "¿Es el trabajo #… ?" — answer "sí").
+- [ ] Voice note with no job → it asks "¿Cuál es el número de trabajo…?"; don't answer → after 15 min the report is sent anyway and shows in My to-do → Field reports with no job; link it there.
+- [ ] Say "the anchor is loose" (a safety problem) → subject starts with **URGENT:** and the job shows the red box.
+- [ ] Send a photo right after → it's added to the same report.
+- [ ] Say "the manager asked for a quote on the garage" → My to-do → Leads from the field (yours).
+- [ ] Open the job's hours card → **📱 Use Rigo's hours** fills the hours; check and Save hours.
+- [ ] No emails set in Settings → the report still saves and the card says "Not emailed" with the reason.
+- [ ] Then add Rigo's number.

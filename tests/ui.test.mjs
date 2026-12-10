@@ -2896,6 +2896,87 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 99. Arturo 12/9: WhatsApp field reports — Rigo's report shows on the job (Field notes, urgent box, next-visit needs, leads),
+//     in My to-do, in the visit editor; his crew + hours fill the hours card in one click; a report with no job is linked from the to-do; Settings keeps the allowlist
+{
+  const loc = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const D = n => loc(new Date(Date.now() + n * 864e5));
+  const crewS = { crew: [['Rigo Perez', '', 'es', ['Field supervisor'], ['Rigoberto']], ['Israel Hernandez', '', 'es', []], ['Rolando Test', '', 'es', []]] };
+  const jj = { num: 'PFBS-2990', date_sent: '2026-11-01', sent_by: 'Arturo', client: 'Fake Plaza LLC', property: 'Fake Plaza', site_address: '55 Main St, Oakland', amount: 3000, status: 'Scheduled', date_resolved: '2026-11-10', hcp_job: '4471',
+    items: [{ type: 'Service', qty: 1, description: 'Exterior window cleaning', amount: 3000 }] };
+  const other = { ...jj, num: 'PFBS-2991', hcp_job: '4480', property: 'Bay Test', site_address: '9 Bay Rd, Oakland' };
+  const vis = [{ id: 'fv1', num: 'PFBS-2990', job_no: '4471', kind: 'job', status: 'Scheduled', visit_date: D(-1), end_date: D(-1), start_time: '07:00', end_time: '15:00', techs: ['Israel Hernandez', 'Rolando Test'], supervisor: 'Rigo Perez', work: [], equipment: [] },
+               { id: 'fv2', num: 'PFBS-2990', job_no: '4471', kind: 'job', status: 'Scheduled', visit_date: D(3), end_date: D(3), start_time: '07:00', end_time: '15:00', techs: [], work: [], equipment: [] }];
+  const fr = [{ id: 'fr1', sender_phone: '16505550101', sender_name: 'Rigo', crew_name: 'Rigo Perez', status: 'final', num: 'PFBS-2990', job_no: '4471', visit_id: 'fv1', work_date: D(-1),
+      started_at: new Date(Date.now() - 864e5).toISOString(), finalized_at: new Date().toISOString(), emailed_at: new Date().toISOString(), urgent: true, missing: [], asked: [], audio_paths: ['fr1/a.ogg'], photo_paths: ['fr1/p.jpg'],
+      transcript_es: '🎙 Terminamos la mitad del lado norte, faltan dos caídas.',
+      report: { status: 'partial', remaining: 'Two drops on the north side', next: { materials: ['2 gallons of Fake Clean'], equipment: ['Extra 150 ft rope'], techs: 2, hours: 8, access: 'Roof key from the guard' },
+        issues: { safety: ['Roof anchor on the east corner is loose'], equipment: [], property: ['Cracked pane, 3rd floor'], none: false },
+        crew: { techs: 3, hours_each: 7.5, total_hours: 22.5, names: [] }, client_requests: ['Manager asked for a quote on pressure washing the garage'],
+        urgent: true, urgent_items: ['Roof anchor on the east corner is loose'], english: 'We finished half of the north side.', summary_en: 'Half the north side done; two drops left.' } },
+    { id: 'fr2', sender_phone: '16505550101', sender_name: 'Rigo', status: 'final', num: null, job_no: null, work_date: D(0), started_at: new Date().toISOString(), finalized_at: new Date().toISOString(),
+      urgent: false, missing: ['job'], asked: ['job'], audio_paths: [], photo_paths: [], transcript_es: 'Todo bien', email_error: 'No recipients: set them in the CRM (Settings → WhatsApp field reports).',
+      report: { status: 'completed', issues: { none: true }, crew: {}, client_requests: [], summary_en: 'All good at an unknown site.' } }];
+  let pg = await b.newPage({ viewport: { width: 1300, height: 950 } }); pg.on('pageerror', e => errs.push('t99 ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(([s, x, y, v, f]) => { window.MOCK_SETTINGS = s; window.MOCK_EXTRA = [x, y]; window.MOCK_VIS = v; window.MOCK_FR = f;
+    window.MOCK_WAS = [{ phone: '16505550101', name: 'Rigo', crew_name: 'Rigo Perez', active: true }]; sessionStorage.clear(); }, [crewS, jj, other, vis, fr]);
+  await pg.goto(BASE + '#job=PFBS-2990'); await pg.waitForTimeout(1200);
+  // My to-do: urgent, no job, leads (Owner)
+  const todo = await pg.textContent('#todo-home');
+  assert.match(todo, /Urgent field reports/); assert.match(todo, /Field reports with no job/); assert.match(todo, /Leads from the field/);
+  // the job drawer: Field notes
+  await pg.waitForSelector('#drawer [data-dtab="job"]', T); await pg.click('#drawer [data-dtab="job"]'); await pg.waitForSelector('[data-fr="fr1"]', T);
+  const card = await pg.textContent('[data-fr="fr1"]');
+  assert.match(card, /URGENT[\s\S]*Roof anchor on the east corner is loose/);
+  assert.match(card, /Partially completed/); assert.match(card, /3 tech\(s\) × 7\.5 h = 22\.5 h/);
+  assert.match(card, /Next visit needs[\s\S]*Two drops on the north side[\s\S]*2 gallons of Fake Clean[\s\S]*Roof key from the guard/);
+  assert.match(card, /Client requests heard on site[\s\S]*pressure washing the garage/);
+  assert.doesNotMatch(await pg.textContent('[data-fr="fr1"] .frsteps, [data-fr="fr1"] .jrsteps'), /Not emailed/);
+  await pg.click('[data-fr="fr1"] [data-fra="seen"]'); await pg.waitForTimeout(300);
+  assert.ok(await pg.evaluate(() => !!DBX.field_reports[0].seen_at), 'Got it marks the urgent report seen');
+  await pg.click('[data-fr="fr1"] [data-fra="leads"]'); await pg.waitForTimeout(300);
+  assert.ok(await pg.evaluate(() => !!DBX.field_reports[0].leads_done_at), 'Handled clears the lead');
+  // visit editor of the next visit shows what it needs
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  await pg.click('#tabs [data-tab="schedule"]'); await pg.waitForTimeout(400);
+  if (!await pg.$('.vchip[data-vis="fv2"]')) { await pg.click('#schNext'); await pg.waitForTimeout(300); }
+  await pg.click('.vchip[data-vis="fv2"]'); await pg.click('.vpop [data-vp="edit"]'); await pg.waitForSelector('dialog.schedpop', T);
+  assert.match(await pg.evaluate(() => document.querySelector('.frneed')?.textContent || ''), /Next visit needs[\s\S]*Extra 150 ft rope/);
+  await pg.evaluate(() => { document.querySelectorAll('dialog[open]').forEach(d => { d.close(); d.remove(); }); });
+  await pg.close();
+  // hours card: one click (the job is finished: only yesterday's visit)
+  pg = await b.newPage({ viewport: { width: 1300, height: 950 } }); pg.on('pageerror', e => errs.push('t99b ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|jsdelivr|open-meteo/, r => r.abort());
+  await pg.addInitScript(([s, x, y, v, f]) => { window.MOCK_SETTINGS = s; window.MOCK_EXTRA = [x, y]; window.MOCK_VIS = v; window.MOCK_FR = f;
+    window.MOCK_WAS = [{ phone: '16505550101', name: 'Rigo', crew_name: 'Rigo Perez', active: true }]; sessionStorage.clear(); }, [crewS, jj, other, vis.slice(0, 1), fr]);
+  await pg.goto(BASE); await pg.waitForTimeout(1200);
+  await pg.click('#tabs [data-tab="orders"]'); await pg.waitForSelector('[data-hwcard="PFBS-2990"]', T);
+  if (!await pg.$('[data-hwcard="PFBS-2990"].open')) { await pg.click('[data-hwtoggle="PFBS-2990"]'); await pg.waitForTimeout(200); }
+  await pg.click('[data-hwcard="PFBS-2990"] [data-hwfr="fr1"]'); await pg.waitForTimeout(400);
+  const crew = await pg.$$eval('[data-hwcard="PFBS-2990"] .hwt tbody tr', L => L.map(tr => [tr.querySelector('td')?.textContent.trim(), tr.querySelector('input[data-hwh]')?.value]).filter(x => x[1]));
+  assert.equal(crew.length, 3, JSON.stringify(crew)); assert.ok(crew.every(x => x[1] === '7.5'), JSON.stringify(crew));
+  assert.match(JSON.stringify(crew), /Rigo Perez/); assert.match(JSON.stringify(crew), /Israel Hernandez/);
+  assert.ok(await pg.evaluate(() => !!DBX.field_reports[0].hours_applied_at), 'used once');
+  assert.ok(!await pg.$('[data-hwfr="fr1"]'), 'button gone after use');
+  // report with no job: link it from the to-do
+  await pg.click('#tabs [data-tab="home"]'); await pg.waitForTimeout(300);
+  await pg.click('#todo-home [data-tdg="Field reports with no job"]'); await pg.click('#todo-home [data-td-fr="fr2"]'); await pg.waitForSelector('dialog.frdlg', T);
+  assert.match(await pg.textContent('dialog.frdlg'), /No recipients/);
+  await pg.fill('#frNum', 'PFBS-2991'); await pg.click('[data-fra="link"]'); await pg.waitForTimeout(400);
+  assert.equal(await pg.evaluate(() => DBX.field_reports[1].num), 'PFBS-2991'); assert.equal(await pg.evaluate(() => DBX.field_reports[1].job_no), '4480');
+  await pg.keyboard.press('Escape'); await pg.waitForTimeout(300);
+  // Settings: allowlist add / pause and the recipients
+  await pg.click('#tabs [data-tab="settings"]'); await pg.waitForSelector('#waSenders .wasr[data-was]', T);
+  await pg.fill('#waPh', '(510) 555-0102'); await pg.fill('#waNm', 'Arturo'); await pg.click('[data-wa="add"]'); await pg.waitForTimeout(300);
+  assert.deepEqual(await pg.evaluate(() => DBX.wa_senders.map(w => w.phone)), ['16505550101', '15105550102']);
+  await pg.click('[data-was="16505550101"] [data-wa="act"]'); await pg.waitForTimeout(300);
+  assert.equal(await pg.evaluate(() => DBX.wa_senders[0].active), false);
+  await pg.fill('#s-frto', 'ops@example.com, boss@example.com'); await pg.click('#saveS'); await pg.waitForTimeout(500);
+  assert.deepEqual(await pg.evaluate(() => DBX.settings[0].data.fieldReportTo), ['ops@example.com', 'boss@example.com']);
+  await pg.close();
+}
+
 await b.close(); srv.close();
 assert.deepEqual(errs, [], 'no page errors');
 console.log('ui: CRM tabs, report from job, approve & email, HCP report, access checks, invoicing, home board passed');

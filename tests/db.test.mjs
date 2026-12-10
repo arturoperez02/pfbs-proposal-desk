@@ -596,3 +596,23 @@ console.log(`db: all ${files.length} updates ran twice; service report checks pa
   await db.exec(`reset role;`);
   console.log('db: job requests passed');
 }
+
+// 047: WhatsApp field reports — only the webhook (service role) writes what Rigo said; the office reads, links and marks seen; a BD rep sees nothing
+{
+  const q1 = async s => (await db.query(s)).rows[0];
+  const as = (sub, email) => db.exec(`reset role; select set_config('request.jwt.claims','{"sub":"00000000-0000-0000-0000-00000000000${sub}","email":"${email}"}',false); set role authenticated;`);
+  await db.exec(`reset role; insert into wa_senders(phone,name) values ('16505550101','Rigo') on conflict do nothing;
+    insert into proposals(num, client, status) values ('PFBS-0477','Fake','Estimating') on conflict do nothing;
+    insert into field_reports(id, sender_phone, sender_name, status, transcript_es, report) values ('00000000-0000-0000-0000-0000000000f1','16505550101','Rigo','final','Todo bien','{"summary_en":"All good"}');`);
+  await as(1, 'aperez@pfbuildingservices.com');
+  await db.query(`update field_reports set num = 'PFBS-0477', seen_at = now(), transcript_es = 'changed', report = '{}' where id = '00000000-0000-0000-0000-0000000000f1'`);
+  const x = await q1(`select * from field_reports where id = '00000000-0000-0000-0000-0000000000f1'`);
+  assert.deepEqual([x.num, !!x.seen_at, x.transcript_es, x.report.summary_en], ['PFBS-0477', true, 'Todo bien', 'All good'], "the office links / marks seen but can't rewrite what Rigo said");
+  assert.equal((await q1(`select count(*)::int c from wa_senders`)).c, 1, 'the owner sees the allowlist');
+  await assert.rejects(db.query(`delete from field_reports`), /permission|denied/, 'reports are never deleted');
+  await as(4, 'bd@x.com');
+  assert.equal((await q1(`select count(*)::int c from field_reports`)).c, 0, 'a BD rep sees no field reports');
+  assert.equal((await q1(`select count(*)::int c from wa_senders`)).c, 0, 'nor the phone list');
+  await db.exec(`reset role;`);
+  console.log('db: field reports passed');
+}

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node db.test.mjs && node ui.test.mjs",
+    "test": "node db.test.mjs && node ui.test.mjs && node --experimental-strip-types --no-warnings wa.test.mjs",
     "db": "node db.test.mjs",
     "ui": "node ui.test.mjs"
   },

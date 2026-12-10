@@ -1,0 +1,113 @@
+// PFBS CRM — Supabase Edge Function "whatsapp-webhook" (Arturo 12/9)
+// Rigo sends Spanish voice notes / texts / photos to "PFBS Operaciones" on WhatsApp. This function:
+//   GET  → Meta's verification handshake (hub.mode / hub.verify_token / hub.challenge)
+//   POST → checks Meta's signature, answers 200 at once, then in the background: transcribes (OpenAI Whisper),
+//          translates + reads the fields (Claude), matches the job, asks in Spanish for what's missing, and when the
+//          report is done emails it to operations (Microsoft Graph) and says "Recibido ✅" back.
+//   POST {"sweep":true} with header x-cron-secret (the every-2-minutes job) or a signed-in office user → finishes
+//          reports nobody answered for 15 minutes (3 minutes when nothing is missing).
+// Deploy with "Verify JWT" OFF (Meta can't send one): every call is checked here instead.
+// Secrets (Supabase → Edge Functions → Secrets), never in the repo or the page:
+//   WA_TOKEN, WA_PHONE_ID, WA_APP_SECRET, WA_VERIFY_TOKEN, OPENAI_API_KEY, ANTHROPIC_API_KEY,
+//   MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, MS_SENDER, WA_CRON_SECRET; optional CRM_URL, FIELD_MODEL, STT_MODEL
+import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { verifySignature, messagesOf } from './logic.ts';
+import { handleMessage, sweep, type Deps } from './flow.ts';
+
+const env = (k: string) => Deno.env.get(k) || '';
+const GRAPH = 'https://graph.facebook.com/v21.0';
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS' };
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const admin = () => createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), { auth: { persistSession: false } });
+const must = <T>(r: { data: T; error: any }) => { if (r.error) throw new Error(r.error.message); return r.data; };
+
+function deps(): Deps {
+  const sb = admin(); let msToken: { v: string; exp: number } | null = null;
+  return {
+    now: () => new Date(),
+    crmUrl: env('CRM_URL') || 'https://apps.pfbservices.com/',
+    db: {
+      sender: async (phone) => (await sb.from('wa_senders').select('*').eq('phone', phone).maybeSingle()).data,
+      claimMessage: async (waId, row) => { const r = await sb.from('wa_messages').insert({ wa_id: waId, ...row }); if (r.error && /duplicate|unique/i.test(r.error.message)) return false; if (r.error) throw new Error(r.error.message); return true; },
+      updateMessage: async (waId, patch) => { await sb.from('wa_messages').update(patch).eq('wa_id', waId); },
+      openReport: async (phone) => (await sb.from('field_reports').select('*').eq('sender_phone', phone).eq('status', 'collecting').order('last_msg_at', { ascending: false }).limit(1).maybeSingle()).data,
+      lastFinal: async (phone, since) => (await sb.from('field_reports').select('*').eq('sender_phone', phone).eq('status', 'final').gte('finalized_at', since).order('finalized_at', { ascending: false }).limit(1).maybeSingle()).data,
+      newReport: async (row) => must(await sb.from('field_reports').insert(row).select().single()),
+      saveReport: async (id, patch) => must(await sb.from('field_reports').update(patch).eq('id', id).select().single()),
+      dueReports: async (nowIso) => must(await sb.from('field_reports').select('*').eq('status', 'collecting').lt('due_at', nowIso).limit(20)) || [],
+      visits: async (from, to) => must(await sb.from('visits').select('id,num,job_no,visit_date,end_date,techs,supervisor,address,status').eq('kind', 'job').lte('visit_date', to).or(`end_date.gte.${from},visit_date.gte.${from}`).limit(800)) || [],
+      visitsByJobNo: async (jn) => (jn ? must(await sb.from('visits').select('id,num,job_no,visit_date,end_date,techs,supervisor,address,status').eq('job_no', jn).limit(50)) : []) || [],
+      jobs: async (nums, jobNo) => { const out: any[] = [];
+        if (nums.length) out.push(...(must(await sb.from('proposals').select('num,hcp_job,property,site_address,status').in('num', nums.slice(0, 300))) || []));
+        const jn = String(jobNo || '').replace(/\D/g, ''); if (jn) out.push(...(must(await sb.from('proposals').select('num,hcp_job,property,site_address,status').eq('hcp_job', jn)) || []));
+        return out; },
+      upload: async (path, bytes, mime) => { must(await sb.storage.from('field-reports').upload(path, bytes, { contentType: mime, upsert: true }) as any); },
+      signedUrl: async (path, secs) => (await sb.storage.from('field-reports').createSignedUrl(path, secs)).data?.signedUrl || null,
+      settings: async () => (await sb.from('settings').select('data').limit(1).maybeSingle()).data?.data || {},
+    },
+    wa: {
+      send: async (to, text) => { const r = await fetch(`${GRAPH}/${env('WA_PHONE_ID')}/messages`, { method: 'POST', headers: { Authorization: `Bearer ${env('WA_TOKEN')}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text } }) }); if (!r.ok) throw new Error('WhatsApp send ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
+      media: async (id) => { const meta = await (await fetch(`${GRAPH}/${id}`, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } })).json();
+        if (!meta?.url) throw new Error('WhatsApp media: no url');
+        const f = await fetch(meta.url, { headers: { Authorization: `Bearer ${env('WA_TOKEN')}` } }); if (!f.ok) throw new Error('WhatsApp media ' + f.status);
+        return { bytes: new Uint8Array(await f.arrayBuffer()), mime: meta.mime_type || f.headers.get('content-type') || 'application/octet-stream' }; },
+    },
+    stt: async (bytes, mime) => { if (!env('OPENAI_API_KEY')) throw new Error('OPENAI_API_KEY is not set');
+      const fd = new FormData(); fd.append('file', new Blob([bytes], { type: mime }), /ogg|opus/.test(mime) ? 'note.ogg' : /mp4|m4a|aac/.test(mime) ? 'note.m4a' : 'note.mp3');
+      fd.append('model', env('STT_MODEL') || 'whisper-1'); fd.append('language', 'es');
+      fd.append('prompt', 'Notas de campo de limpieza de ventanas y edificios: trabajo, número de trabajo, silla, bosun, andamio, columpio, cuerda, protectores de cuerda, elevador, lift, técnicos, horas, terminamos, regresar.');
+      const r = await fetch('https://api.openai.com/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, body: fd });
+      const out = await r.json(); if (!r.ok) throw new Error('Speech-to-text: ' + (out?.error?.message || r.status)); return String(out.text || ''); },
+    ai: async (prompt) => { const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST',
+        headers: { 'x-api-key': env('ANTHROPIC_API_KEY'), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: env('FIELD_MODEL') || 'claude-sonnet-5-5', max_tokens: 2500, messages: [{ role: 'user', content: prompt }] }) });
+      const out = await r.json(); if (!r.ok) throw new Error('Claude: ' + (out?.error?.message || r.status));
+      return (out.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n'); },
+    mail: async (to, subject, html) => {
+      if (!msToken || msToken.exp < Date.now()) { const fd = new URLSearchParams({ client_id: env('MS_CLIENT_ID'), client_secret: env('MS_CLIENT_SECRET'), grant_type: 'client_credentials', scope: 'https://graph.microsoft.com/.default' });
+        const t = await (await fetch(`https://login.microsoftonline.com/${env('MS_TENANT_ID')}/oauth2/v2.0/token`, { method: 'POST', body: fd })).json();
+        if (!t.access_token) throw new Error('Microsoft sign-in failed: ' + (t.error_description || t.error || '').slice(0, 200)); msToken = { v: t.access_token, exp: Date.now() + (t.expires_in - 60) * 1000 }; }
+      const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(env('MS_SENDER'))}/sendMail`, { method: 'POST', headers: { Authorization: `Bearer ${msToken.v}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: { subject, body: { contentType: 'HTML', content: html }, toRecipients: to.map((a) => ({ emailAddress: { address: a } })), importance: /^URGENT/.test(subject) ? 'high' : 'normal' }, saveToSentItems: true }) });
+      if (!r.ok) throw new Error('Email ' + r.status + ' ' + (await r.text()).slice(0, 200)); },
+  };
+}
+
+// the office (signed in to the CRM) may run the sweep too, so reports finish even before the cron job is set up
+async function officeUser(req: Request): Promise<boolean> {
+  const auth = req.headers.get('Authorization') || ''; if (!auth.startsWith('Bearer ')) return false;
+  const sb = createClient(env('SUPABASE_URL'), env('SUPABASE_ANON_KEY'), { global: { headers: { Authorization: auth } } });
+  const { data } = await sb.rpc('my_role'); return ['Owner', 'Admin', 'Senior Estimator', 'Estimator', 'Accountant'].includes(String(data));
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const url = new URL(req.url);
+  if (req.method === 'GET') {   // Meta: Webhooks → Verify and save
+    if (url.searchParams.get('hub.mode') === 'subscribe' && env('WA_VERIFY_TOKEN') && url.searchParams.get('hub.verify_token') === env('WA_VERIFY_TOKEN'))
+      return new Response(url.searchParams.get('hub.challenge') || '', { status: 200 });
+    return new Response('forbidden', { status: 403 });
+  }
+  if (req.method !== 'POST') return new Response('POST only', { status: 405 });
+  const raw = await req.text();
+  const sig = req.headers.get('x-hub-signature-256');
+  if (!sig) {   // not from Meta: only the sweep is allowed
+    let body: any = {}; try { body = JSON.parse(raw || '{}'); } catch (_) { /* */ }
+    if (!body.sweep) return json({ error: 'not allowed' }, 401);
+    const cron = env('WA_CRON_SECRET') && req.headers.get('x-cron-secret') === env('WA_CRON_SECRET');
+    if (!cron && !(await officeUser(req))) return json({ error: 'not allowed' }, 401);
+    return json({ finished: await sweep(deps()) });
+  }
+  if (!(await verifySignature(env('WA_APP_SECRET'), raw, sig))) return new Response('bad signature', { status: 401 });
+  let body: any; try { body = JSON.parse(raw); } catch (_) { return new Response('ok'); }
+  const d = deps();
+  const work = (async () => {
+    for (const { msg, name } of messagesOf(body)) { try { console.log('wa', msg.id, msg.type, await handleMessage(msg, name, d)); } catch (e) { console.error('wa message', msg.id, (e as Error)?.message); } }
+    try { await sweep(d); } catch (e) { console.error('sweep', (e as Error)?.message); }
+  })();
+  // answer Meta right away; the work goes on in the background
+  // @ts-ignore EdgeRuntime is Supabase's
+  if (typeof EdgeRuntime !== 'undefined' && EdgeRuntime.waitUntil) EdgeRuntime.waitUntil(work); else await work;
+  return new Response('ok', { status: 200 });
+});
