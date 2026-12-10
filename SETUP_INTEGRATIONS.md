@@ -319,8 +319,8 @@ match him). Messages from any other number are ignored and not stored. Type the 
 | optional `CRM_URL` | defaults to https://apps.pfbservices.com |
 
 ### 7. Deploy the function and point WhatsApp at it
-1. Supabase → **Edge Functions → Deploy a new function → via editor**, name `whatsapp-webhook`, paste the three files
-   from `supabase/functions/whatsapp-webhook/` (`index.ts`, `flow.ts`, `logic.ts`) (or `supabase functions deploy whatsapp-webhook --no-verify-jwt`).
+1. Supabase → **Edge Functions → Deploy a new function → via editor**, name `whatsapp-webhook`, paste the whole of
+   `supabase/functions/whatsapp-webhook-single/index.ts` (one file, all the code) (or `supabase functions deploy whatsapp-webhook --no-verify-jwt`).
 2. In the function's **Details**, turn **Verify JWT OFF** (Meta can't sign in; the function checks Meta's signature itself).
 3. developers.facebook.com → your app → **WhatsApp → Configuration → Webhook → Edit**:
    Callback URL `https://<your-project>.supabase.co/functions/v1/whatsapp-webhook`, Verify token = `WA_VERIFY_TOKEN` → **Verify and save**.
