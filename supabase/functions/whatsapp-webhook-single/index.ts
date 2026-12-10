@@ -451,7 +451,9 @@ async function waConnect(given?: string): Promise<any> {
   for (const w of wabas) {
     const nums = await (await fetch(`${G}/${w}/phone_numbers?fields=id,display_phone_number`, { headers: H })).json();
     const owns = (nums.data || []).some((n: any) => String(n.id) === String(env('WA_PHONE_ID')));
-    if (!owns) { out.steps.push(`WhatsApp account ${w}: not the one with this number, skipped.`); continue; }
+    const typed = given && String(given).replace(/\D/g, '') === w;
+    if (!owns && !typed) { out.steps.push(`WhatsApp account ${w}: not the one with this number${nums.error ? ' (' + nums.error.message + ')' : ''}, skipped.`); continue; }
+    if (!owns) out.steps.push(`WhatsApp account ${w}: Meta didn't list this number under it${nums.error ? ' (' + nums.error.message + ')' : ''}; connecting anyway because you typed it.`);
     const sub = await (await fetch(`${G}/${w}/subscribed_apps`, { method: 'POST', headers: H })).json();
     if (sub.error) { out.steps.push(`WhatsApp account ${w}: could not connect: ${sub.error.message}`); continue; }
     const list = await (await fetch(`${G}/${w}/subscribed_apps`, { headers: H })).json();
