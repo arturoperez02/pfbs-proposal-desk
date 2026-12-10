@@ -105,7 +105,8 @@ const FULL = { job_no: '4471', status: 'return', remaining: 'East side, floors 1
   W.ai.push({ job_no: '4471', status: 'completed' }); assert.match(await W.text('Terminamos todo'), /asked: ¿Cuántos técnicos/);
   W.stt.push('Fuimos 2, 6 horas'); W.ai.push({ job_no: '4471', status: 'completed', crew: { techs: 2, hours_each: 6 } }); assert.match(await W.audio(), /asked: ¿Hubo algún problema/);
   W.ai.push({ job_no: '4471', status: 'completed', crew: { techs: 2, hours_each: 6 }, issues: { none: true } }); assert.equal(await W.text('no'), 'saved');
-  assert.deepEqual(W.reports[0].missing, []); assert.equal(W.texts.length, 3, 'three questions, each once');
+  assert.deepEqual(W.reports[0].missing, []); assert.equal(W.texts.length, 4, 'three questions, each once, then "Anotado"');
+  assert.match(W.texts[3].text, /^Anotado ✅/);
   assert.ok(W.texts.every((s) => s.to === RIGO));
 }
 
@@ -188,6 +189,16 @@ assert.match(reportEmail({ f: {}, missing: ['job'], transcript: '', audio: [], p
   // the "got it" at the end stays text only
   const U = world(); U.stt.push('x'); U.ai.push(FULL); await U.audio(); U.tick(4); await sweep(U.d);
   assert.ok(U.sent.every((x) => x.text), 'confirmation is text only');
+}
+
+// 15. job still in progress: he answers the hours question without hours → "Anotado" right away, report ~3 min later (not 15)
+{
+  const W = world(); W.stt.push('Trabajo 4471, seguimos trabajando, sin problemas'); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } });
+  assert.match(await W.audio(), /asked: ¿Cuántos técnicos/);
+  W.stt.push('todavía estamos en el trabajo, no sé las horas'); W.ai.push({ job_no: '4471', status: 'partial', issues: { none: true } });
+  assert.equal(await W.audio(), 'saved'); assert.match(W.texts.at(-1).text, /^Anotado ✅/);
+  W.tick(4); assert.equal(await sweep(W.d), 1, 'sent about 3 minutes after his last message');
+  assert.match(W.mails[0].html, /Partially completed[\s\S]*/); assert.match(W.mails[0].html, /Not reported:<\/b> crew &amp; hours/);
 }
 
 console.log('wa: WhatsApp field reports passed');

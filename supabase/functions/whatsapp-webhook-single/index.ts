@@ -162,7 +162,7 @@ ${transcript}
 """
 Reply with JSON only, no other text. Use null / [] when he did not say it. Never invent anything.
 {"job_no":"digits of the Job # he said, latest mention, or null","address":"the street address he said, or null",
- "status":"completed" | "partial" | "return" | null,
+ "status":"completed" | "partial" | "return" | null  (still working / job in progress / quedó a medias = "partial"),
  "remaining":"in English: what is left to do, or null",
  "next":{"materials":["English"],"equipment":["English, e.g. 1 extra bosun chair, rope protectors"],"techs":number|null,"hours":number|null,"access":"English or null"},
  "issues":{"safety":["English"],"equipment":["damaged / worn equipment, English"],"property":["damage or problems at the building, English"],"none":true if he said there were no problems},
@@ -347,12 +347,15 @@ export async function handleMessage(m: any, profileName: string | null, d: Deps)
       if (mailed) { const es = (f.needs_now_es || []).length === (f.needs_now || []).length ? (f.needs_now_es || []).filter((_, k) => nowItems.includes((f.needs_now || [])[k])) : [];
         try { await sendLogged(phone, `📣 Ya le avisé a la oficina${es.length ? ': ' + es.join(', ') : ''}.`, r.id, d); } catch (_) { /* the email went out either way */ } }
     } else if (f0.needs_now_sent) f.needs_now_sent = f0.needs_now_sent;
+    const prevQ = r.pending_q || null;   // the question he is answering now (read before saving)
     const missing = missingOf(f, !!num);
     if (!ask && !cand) { const k = nextQuestion(missing, asked); if (k) { ask = QUESTIONS[k]; asked.push(k); } }
     const saved = await d.db.saveReport(r.id, { ...patch, report: f, num, job_no: jobNo, visit_id: visitId, work_date: workDate || today,
       candidate_num: cand, asked, missing, pending_q: ask, urgent: !!(f.urgent || f.urgent_items?.length || f.issues?.safety?.length),
-      due_at: dueAt(cand ? ['job'] : missing, now).toISOString() });
+      // the long wait is only for an open question; once he has answered, the report goes ~3 minutes after his last message
+      due_at: dueAt(ask || cand ? ['open question'] : [], now).toISOString() });
     if (ask) await sendLogged(phone, ask, saved.id, d, true);
+    else if (prevQ && !cand) await sendLogged(phone, 'Anotado ✅. Si quieres agregar algo, mándalo ahora; en unos minutos envío el reporte a la oficina.', saved.id, d);
     return ask ? 'asked: ' + ask : 'saved';
   } catch (e) {
     await d.db.updateMessage(m.id, { error: String((e as Error)?.message || e).slice(0, 500) });

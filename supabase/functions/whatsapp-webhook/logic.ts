@@ -145,7 +145,7 @@ ${transcript}
 """
 Reply with JSON only, no other text. Use null / [] when he did not say it. Never invent anything.
 {"job_no":"digits of the Job # he said, latest mention, or null","address":"the street address he said, or null",
- "status":"completed" | "partial" | "return" | null,
+ "status":"completed" | "partial" | "return" | null  (still working / job in progress / quedó a medias = "partial"),
  "remaining":"in English: what is left to do, or null",
  "next":{"materials":["English"],"equipment":["English, e.g. 1 extra bosun chair, rope protectors"],"techs":number|null,"hours":number|null,"access":"English or null"},
  "issues":{"safety":["English"],"equipment":["damaged / worn equipment, English"],"property":["damage or problems at the building, English"],"none":true if he said there were no problems},
