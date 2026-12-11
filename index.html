@@ -1161,6 +1161,7 @@ function drawDrawer(){
     ${won && !isNew ? `<fieldset id="coSet"><legend>Change orders</legend><div id="coBox">${coHTML(p, ed)}</div></fieldset>` : ''}
     ${won && !isNew ? `<fieldset><legend>Site map &amp; scope for the crew</legend><div class="note" style="margin:0 0 6px">Add a site map or photo, draw red boxes on the work area and describe the scope. It prints on its own page of the job packet. Photos added here don't go on the client's proposal PDF.</div><div id="phBoxJ" data-phbox="job">${photosHTML(p, ed, 'job')}</div></fieldset>` : ''}
     ${won && !isNew ? frBoxHTML(p) : ''}
+    ${won && !isNew ? `<fieldset><legend>Client notice</legend><div id="ntBox">${ntBoxHTML(p)}</div></fieldset>` : ''}
     ${won && !isNew ? `<fieldset><legend>Client work schedule</legend><div id="cwBox">${cwBoxHTML(p)}</div></fieldset>` : ''}
     ${outcome(p)==='Won' && !isNew ? `<fieldset><legend>Invoices</legend>
       <div class="grid2" style="margin-bottom:8px">${field('PO # / client reference'+(p.poRequired===true||p.poRequired==='true'?' (required)':''),'poNumber')}</div>
@@ -2510,7 +2511,7 @@ function cwEdit(p0){ const p=p0, days=cwDays(p), done=cwDone(p), cs=cwOf(p), ed=
     </div>`;
   document.body.appendChild(d); const close=()=>{ d.close(); d.remove(); };
   const read=()=>{ for(const tr of d.querySelectorAll('tr[data-cw]')){ const r=rows[+tr.dataset.cw]; r.work=tr.querySelector('[data-cwf="work"]').value.trim(); r.note=tr.querySelector('[data-cwf="note"]').value.trim(); r.red=tr.querySelector('[data-cwf="red"]').checked; } };
-  const save=async (extraSent)=>{ read(); const val={rows:rows.map(r=>({work:r.work, note:r.note, red:!!r.red})), sent:[...cs.sent, ...(extraSent?[extraSent]:[])]};
+  const save=async (extraSent)=>{ read(); const val={...(p.clientSchedule||{}), rows:rows.map(r=>({work:r.work, note:r.note, red:!!r.red})), sent:[...cs.sent, ...(extraSent?[extraSent]:[])]};
     const r=await sb.from('proposals').update({client_schedule:val}).eq('num',p.num); if(r.error){ toast(/column|schema/i.test(r.error.message)?'Run database update 041 in Supabase first.':r.error.message); return false; }
     p.clientSchedule=val; cs.sent=val.sent; const o=P.find(x=>x.num===p.num); if(o) o.clientSchedule=structuredClone(val); const bx=document.getElementById('cwBox'); for(const t of [draft&&draft.num===p.num?draft:null, typeof orig!=='undefined'&&orig&&orig.num===p.num?orig:null]) if(t) t.clientSchedule=structuredClone(val); if(bx) bx.innerHTML=cwBoxHTML(p); return true; };
   d.addEventListener('change', e=>{ if(e.target.dataset.cwf==='red'){ e.target.closest('tr').querySelector('[data-cwf="note"]').classList.toggle('cwred', e.target.checked); } });
@@ -2569,6 +2570,141 @@ function cwBoxHTML(p){ const days=cwDays(p), cs=cwOf(p), done=cwDone(p), last=cs
   if(!days.length) return '<div class="note" style="margin:0">Schedule the job first: the work schedule takes its dates from the Schedule.</div>';
   return holidayNoteHTML(p)+`<div class="toolbar" style="margin:0;flex-wrap:wrap;gap:8px;justify-content:space-between"><span>${days.length} work day${days.length===1?'':'s'} · ${done.length} done · ${typed?`${typed} day${typed===1?'':'s'} described`:'nothing typed yet'} · ${last?`last sent ${esc(fmtD(last.at))} to ${esc(last.to||'')}`:'<b>not sent yet</b>'}</span><button type="button" class="btn small" id="cwOpen">📅 Client work schedule</button></div>
     <div class="note" style="margin:4px 0 0">What gets done each day, for the client (like the "work schedule" sheet other contractors send). Dates and completed days fill themselves.</div>`; }
+
+// ---------- Client notice (Arturo 12/11, like the "window washing memo" other contractors send): a one-page notice the office sends
+// to the property manager / building engineer before the crew comes, for tenants, security and engineering: job location, hours,
+// start date and the floors / areas each day. English only. Typed once: dates and hours come from the Schedule, floors from this
+// notice (or the client work schedule's "work that day" when it was filled first). Every send is kept on the job
+// (proposals.client_schedule.notices, no database update needed) + an activity note. Never crew, hours worked or prices.
+const NT_KINDS = { interior:'Interior Window Cleaning', exterior:'Exterior Window Cleaning', pw:'Pressure Washing', solar:'Solar Panel Cleaning', gutter:'Gutter Cleaning', other:'Scheduled Service' };
+const NT_DEF = {
+  interior:'Our crew will be cleaning the interior windows on the dates below. Please ask tenants to move furniture, plants, electronics and personal items away from the windows and off the window sills before their floor\'s date. Windows blocked by large furniture or equipment will be skipped.',
+  exterior:'Our crew will be cleaning the exterior windows on the dates below. Tenants may see technicians outside their windows during the work. Areas below the work may be coned off for safety.',
+  pw:'Our crew will be pressure washing on the dates below. Please keep vehicles and people clear of the work areas. Walkways and entries may be wet and coned off for a short time.',
+  solar:'Our crew will be cleaning the solar panels on the dates below and will need roof access.',
+  gutter:'Our crew will be cleaning the gutters and downspouts on the dates below. Ladders or a lift may be set up around the building, and areas below the work will be coned off.',
+  other:'Our crew will be on site on the dates below.',
+  access:'Please share the dates and hours below with security, engineering and tenants. Our crew will need access at the start time, and we will assume everyone has been told so the crew is not held up at the door.' };
+const ntText = k => { const s=S.notice||{}; return String(s[k]??'').trim() ? s[k] : NT_DEF[k]; };
+function ntKind(p){ const t=[...scopeLines(p), p.service||''].join(' ').toLowerCase();
+  if(/interior/.test(t) && /window|glass/.test(t)) return 'interior';
+  if(/window|glass|fa[cç]ade/.test(t)) return 'exterior';
+  if(/pressure|power ?wash/.test(t)) return 'pw'; if(/solar/.test(t)) return 'solar'; if(/gutter/.test(t)) return 'gutter'; return 'other'; }
+const ntOf = p => { const c=p.clientSchedule||{}, n=c.notice||{}; return {areas:(n.areas&&typeof n.areas==='object')?n.areas:{}, notices:Array.isArray(c.notices)?c.notices:[]}; };
+// which visit the notice is for: the clicked one, else the next scheduled one, else the last one
+const ntVisit = p => { const L=jobVisits(p).filter(v=>v.status!=='Skipped'), td=iso(today()); return L.find(v=>v.status==='Scheduled' && visEnd(v)>=td) || L[L.length-1] || null; };
+// the building's people with an email: the job contact, the building's manager, its CCs, the client's other contacts (engineers…)
+function ntPeople(p){ const pr=p.propertyId && PROPS.find(x=>x.id===p.propertyId), L=[];
+  const add=(name, email, role, cc)=>{ email=String(email||'').trim(); if(!/@/.test(email)) return; const o=L.find(x=>x.email.toLowerCase()===email.toLowerCase()); if(o){ if(cc) o.cc=true; return; } L.push({name:String(name||'').trim(), email, role:String(role||'').trim(), cc:!!cc}); };
+  add(p.contactName, p.contactEmail, 'Job contact'); const sc=pr && siteContact(pr); if(sc && sc.email) add(sc.name, sc.email, sc.role||'Building manager');
+  for(const k of ccOf(pr)) add(k.name, k.email, k.role||'CC on this building', true);
+  if(p.clientId) for(const k of CC.filter(k=>k.client_id===p.clientId && k.active!==false)) add(k.name, k.email, k.role);
+  return L; }
+const ntCleanArea = s => String(s||'').replace(/^\s*day\s*\d+\s*[–—-]\s*/i,'').trim();
+const ntDays = v => techDays(projVisits(v), null);
+const ntSentFor = (p, v) => { const ds=ntDays(v); return ntOf(p).notices.filter(n=>n.from && ds.some(d=>d>=n.from && d<=n.through)); };
+function ntEdit(p, v0){ const v=v0 || ntVisit(p); if(!v) return toast('Schedule the job first: the notice takes its dates and hours from the Schedule.');
+  const days=ntDays(v); if(!days.length) return toast('This visit has no work days.');
+  const nt=ntOf(p), cw=cwOf(p), cwd=cwDays(p), ed=canEditRow(p), dis=ed?'':'disabled', kind0=ntKind(p);
+  const areas=days.map(d=>{ if(nt.areas[d]!=null) return nt.areas[d]; const i=cwd.indexOf(d); return i>=0 ? ntCleanArea(cw.rows[i]?.work) : ''; });
+  const people=ntPeople(p), sent=ntSentFor(p, v), place=p.property||String(v.address||p.siteAddress||'').split('\n')[0]||p.client||'';
+  const addr=String(p.siteAddress||v.address||'').trim();
+  const d=document.createElement('dialog'); d.className='ask cwdlg ntdlg';
+  d.innerHTML=`<div class="ivfbar"><button type="button" class="sp-x" data-a="x" aria-label="Close">✕</button><h3>📣 Client notice</h3><span class="note" style="margin:0">${esc(jobNoOf(p)?'Job #'+jobNoOf(p)+' · ':'')}${esc(p.client||'')}${p.property?' · '+esc(p.property):''} · ${days.length} day${days.length===1?'':'s'} from ${esc(fmtD(days[0]))}${sent.length?` · <b>sent ${esc(fmtD(sent[sent.length-1].at))}</b>`:' · not sent yet'}</span><span style="flex:1"></span>
+      <button type="button" class="btn ghost small" data-a="pdf">🖨 Preview PDF</button>${ed?'<button type="button" class="btn ghost small" data-a="save">Save</button><button type="button" class="btn small" data-a="send">✉ Email notice</button>':''}</div>
+    <div class="cwbody">
+      <div class="grid2">
+        <label class="f">Service<select name="kind" ${dis}>${Object.entries(NT_KINDS).map(([k,t])=>`<option value="${k}" ${k===kind0?'selected':''}>${esc(t)}</option>`).join('')}</select></label>
+        <label class="f">Hours <span class="note" style="margin:0;font-weight:400">from the Schedule; change the visit there to change them</span><input name="hours" value="${esc(v.start_time?t12(v.start_time)+(v.end_time?' – '+t12(v.end_time):''):'')}" ${dis}></label>
+      </div>
+      <label class="f">Message to the building<textarea name="msg" rows="3" ${dis}>${esc(ntText(kind0))}</textarea></label>
+      <label class="f">For security, engineering &amp; tenants<textarea name="access" rows="2" ${dis}>${esc(ntText('access'))}</textarea></label>
+      <div class="tablewrap"><table class="cwt"><thead><tr><th style="width:190px">Service date</th><th>Floors / areas that day <span class="note" style="margin:0;font-weight:400">(optional; leave all blank to list only the dates)</span></th></tr></thead><tbody>
+        ${days.map((ds,i)=>`<tr data-nt="${i}"><td class="num">${esc(dLong(ds,'en'))}</td><td><input data-ntf="area" value="${esc(areas[i]||'')}" placeholder="e.g. Floors 18, 17, 16, 15, 14" ${dis}></td></tr>`).join('')}
+      </tbody></table></div>
+      ${ed?`<div class="cwgen"><label class="f">Quick fill: floors from top to bottom<input name="fl" placeholder="18–2 or 18–14, 13–10"></label><label class="f">Per day<input name="per" type="number" min="1" value="5"></label><label class="f">Skip floors<input name="skip" placeholder="1"></label><button type="button" class="btn ghost small" data-a="fill">Fill the days</button></div>`:''}
+      <h3 style="margin:14px 0 6px">Send to</h3>
+      ${people.length?`<div class="tablewrap"><table class="cwt ntppl"><thead><tr><th style="width:50px">To</th><th style="width:50px">CC</th><th>Name</th><th>Email</th><th>Role</th></tr></thead><tbody>
+        ${people.map((k,i)=>`<tr><td><input type="checkbox" data-ntto="${i}" ${i===0?'checked':''} ${dis}></td><td><input type="checkbox" data-ntcc="${i}" ${i>0&&k.cc?'checked':''} ${dis}></td><td>${esc(k.name||'—')}</td><td>${esc(k.email)}</td><td class="note" style="margin:0">${esc(k.role||'')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="note">No contacts with an email on this job or building yet: type one below, or add the manager / engineer on the client page.</div>'}
+      <label class="f">Other emails <span class="note" style="margin:0;font-weight:400">(e.g. the building engineer; comma between them, they go on To)</span><input name="extra" placeholder="engineer@building.com" ${dis}></label>
+      ${nt.notices.length?`<div class="note"><b>Sent before:</b> ${nt.notices.slice().reverse().slice(0,8).map(n=>`${esc(fmtD(n.at))} · ${esc(NT_KINDS[n.kind]||'Notice')} · ${esc(fmtD(n.from))}${n.through&&n.through!==n.from?' – '+esc(fmtD(n.through)):''} · to ${esc(n.to)}${n.cc?' (cc '+esc(n.cc)+')':''} · by ${esc(n.by||'—')}`).join('<br>')}</div>`:''}
+      <div class="note">The PDF shows the job location, the hours, the start date and the floors per day. No crew names, crew size or prices. Sending downloads the PDF, files it in the client folder, opens the email in Outlook and keeps a record on the job.</div>
+    </div>`;
+  document.body.appendChild(d); const close=()=>{ d.close(); d.remove(); }, q=n=>d.querySelector(`[name="${n}"]`);
+  let kind=kind0;
+  d.addEventListener('change', e=>{ if(e.target.name==='kind'){ const m=q('msg'); if(!m.value.trim() || m.value.trim()===ntText(kind).trim()) m.value=ntText(e.target.value); kind=e.target.value; }
+    const t=e.target.dataset.ntto ?? e.target.dataset.ntcc; if(t!=null && e.target.checked){ const other=d.querySelector(`[data-nt${e.target.dataset.ntto!=null?'cc':'to'}="${t}"]`); if(other) other.checked=false; } });
+  const read=()=>({ kind:q('kind').value, hours:q('hours').value.trim(), msg:q('msg').value.trim(), access:q('access').value.trim(), areas:[...d.querySelectorAll('[data-ntf="area"]')].map(i=>i.value.trim()) });
+  const recips=()=>{ const to=[], cc=[]; people.forEach((k,i)=>{ if(d.querySelector(`[data-ntto="${i}"]`)?.checked) to.push(k); else if(d.querySelector(`[data-ntcc="${i}"]`)?.checked) cc.push(k); });
+    for(const e of String(q('extra').value||'').split(/[,;\s]+/).filter(x=>/@/.test(x))) if(![...to,...cc].some(k=>k.email.toLowerCase()===e.toLowerCase())) to.push({name:'', email:e}); return {to, cc}; };
+  const save=async (log)=>{ const x=read(), A={...nt.areas}; days.forEach((ds,i)=>{ if(x.areas[i]) A[ds]=x.areas[i]; else delete A[ds]; });
+    const cs=p.clientSchedule||{}, val={...cs, notice:{...(cs.notice||{}), areas:A}, notices:[...(Array.isArray(cs.notices)?cs.notices:[]), ...(log?[log]:[])]};
+    const r=await sb.from('proposals').update({client_schedule:val}).eq('num',p.num); if(r.error){ toast(/column|schema/i.test(r.error.message)?'Run database update 041 in Supabase first.':r.error.message); return false; }
+    nt.areas=A; nt.notices=val.notices; p.clientSchedule=val; const o=P.find(y=>y.num===p.num); if(o && o!==p) o.clientSchedule=structuredClone(val);
+    for(const t of [draft&&draft.num===p.num?draft:null, typeof orig!=='undefined'&&orig&&orig.num===p.num?orig:null]) if(t && t!==p) t.clientSchedule=structuredClone(val);
+    const bx=document.getElementById('ntBox'); if(bx) bx.innerHTML=ntBoxHTML(draft&&draft.num===p.num?draft:p); return true; };
+  d.addEventListener('cancel', e=>{ e.preventDefault(); close(); });
+  d.addEventListener('click', async e=>{ const b=e.target.closest('[data-a]'); if(!b) return; const a=b.dataset.a; if(a==='x') return close();
+    if(a==='fill'){ const skip=new Set(String(q('skip').value||'').split(/[,\s]+/).map(Number).filter(Boolean)), per=Math.max(1, Math.round(num(q('per').value)||1)), F=[];
+      for(const part of String(q('fl').value||'').split(/[,;]+/).map(s=>s.trim()).filter(Boolean)){ const m=/^(\d+)\s*[-–—]\s*(\d+)$/.exec(part);
+        if(m){ const a1=+m[1], b1=+m[2], st=a1>=b1?-1:1; if(Math.abs(a1-b1)<200) for(let k=a1; st<0?k>=b1:k<=b1; k+=st) if(!skip.has(k)) F.push(k); } else if(/^\d+$/.test(part)){ if(!skip.has(+part)) F.push(+part); } else F.push(part); }
+      if(!F.length) return toast('Type the floors first, e.g. 18–2.');
+      const ins=[...d.querySelectorAll('[data-ntf="area"]')]; let k=0; for(const i of ins){ if(k>=F.length){ i.value=''; continue; } const c=F.slice(k,k+per); k+=per; i.value=(c.length>1?'Floors ':'Floor ')+c.join(', '); }
+      toast(k<F.length?`${F.length-k} floor${F.length-k===1?'':'s'} left over: raise "Per day" or add days on the Schedule.`:'Filled. Check each day and adjust.'); return; }
+    b.disabled=true;
+    try{ const x=read();
+      if(a==='save'){ if(await save()){ toast('Notice saved'); close(); } }
+      if(a==='pdf'){ const doc=await ntPdf(p, v, days, x); if(doc) pdfPreview(doc, docName(p,'Client Notice',iso(today())), null); }
+      if(a==='send'){ const {to, cc}=recips(); if(!to.length) return toast('Pick who it goes to (To), or type an email under Other emails.');
+        if(!x.hours) return toast('Type the hours first (they come from the visit on the Schedule).');
+        const td=iso(today()), doc=await ntPdf(p, v, days, x); if(!doc) return;
+        const toS=to.map(k=>k.email).join('; '), ccS=cc.map(k=>k.email).join('; ');
+        if(!(await save({at:new Date().toISOString(), by:me?.name||'', to:toS, cc:ccS, kind:x.kind, from:days[0], through:days[days.length-1], visit:v.id||null, job_no:v.job_no||jobNoOf(p)||''}))) return;
+        await deliverPdf(doc, docName(p,'Client Notice',td), p, 'Client notice');
+        const first=to.length===1 ? String(to[0].name||'').split(/\s+/)[0] : '', svc=(NT_KINDS[x.kind]||'service').toLowerCase().replace('scheduled ','');
+        window.open(composeUrl('owa', toS, ccS, `${NT_KINDS[x.kind]||'Service'} notice – ${place} – starting ${fmtD(days[0])}`,
+          `${first?`Hi ${first},`:'Hello,'}\n\nAttached is the notice for the upcoming ${svc} at ${place}, starting ${dLong(days[0],'en')}, ${x.hours}. Please share it with your tenants, security and engineering. Let me know if you have any questions.`), '_blank', 'noopener');
+        await addActivity(p.num,'note',`Client notice sent to ${toS}${ccS?' (cc '+ccS+')':''}: ${NT_KINDS[x.kind]||'Service'}, ${fmtD(days[0])}${days.length>1?' – '+fmtD(days[days.length-1]):''}`);
+        toast('Attach the downloaded PDF to the email that opened'); close(); if(draft&&draft.num===p.num) loadActivity(p.num); }
+    } finally { b.disabled=false; } });
+  d.showModal(); }
+async function ntPdf(p, v, days, x){ if(!window.jspdf){ toast('PDF tools did not load. Check your connection and reload.'); return null; }
+  const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'pt',format:'letter'}), NAVY=[31,42,92], GOLD=[184,144,46], L0=56, R0=556, W=R0-L0, logo=await logoData();
+  if(logo) doc.addImage(logo,'JPEG',L0,30,150,35);
+  doc.setFont('helvetica','bold'); doc.setFontSize(20); doc.setTextColor(...NAVY); doc.text('Building Notice', R0, 48, {align:'right'});
+  doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(90); doc.text(dLong(iso(today()),'en'), R0, 63, {align:'right'});
+  doc.setDrawColor(...GOLD); doc.setLineWidth(2.5); doc.line(L0, 76, R0, 76);
+  let y=102; doc.setTextColor(0);
+  const a0=String(p.siteAddress||v.address||'').trim(), addrL=(/\n/.test(a0) ? a0.split('\n') : (a0.match(/,/g)||[]).length>=2 ? [a0.slice(0,a0.indexOf(',')), a0.slice(a0.indexOf(',')+1)] : [a0]).map(s=>s.trim()).filter(Boolean);
+  doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('JOB LOCATION', L0, y); doc.setTextColor(0); y+=15;
+  doc.setFontSize(12); if(p.property){ doc.text(String(p.property), L0, y); y+=15; } doc.setFont('helvetica','normal'); doc.setFontSize(11);
+  for(const l of (addrL.length?addrL:[p.client||''])){ doc.text(l, L0, y); y+=14; }
+  y+=14; doc.setFillColor(...NAVY); doc.rect(L0, y, W, 30, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(14); doc.setTextColor(255);
+  doc.text(`${(NT_KINDS[x.kind]||'Scheduled Service').toUpperCase()} NOTICE`, L0+W/2, y+20, {align:'center'}); doc.setTextColor(0); y+=50;
+  const para=(t, sz=10.5, bold=false)=>{ doc.setFont('helvetica', bold?'bold':'normal'); doc.setFontSize(sz); const L=doc.splitTextToSize(String(t||''), W); doc.text(L, L0, y); y+=L.length*sz*1.32+8; };
+  if(x.msg) para(x.msg);
+  if(x.access){ doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('FOR SECURITY, ENGINEERING & TENANTS', L0, y); doc.setTextColor(0); y+=14; para(x.access); }
+  y+=4; doc.setFillColor(246,243,232); doc.setDrawColor(...GOLD); doc.setLineWidth(1); doc.roundedRect(L0, y, W, 46, 4, 4, 'FD');
+  doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...NAVY); doc.text('START DATE', L0+14, y+17); doc.text('HOURS', L0+W/2+10, y+17);
+  doc.setTextColor(0); doc.setFontSize(12); doc.text(dLong(days[0],'en'), L0+14, y+35); doc.text(x.hours||'—', L0+W/2+10, y+35); y+=66;
+  const hasA=x.areas.some(Boolean), C1=hasA?230:W;
+  doc.setFillColor(...NAVY); doc.rect(L0, y, W, 20, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(255);
+  doc.text('SERVICE DATES', L0+8, y+13); if(hasA) doc.text('FLOORS / AREAS', L0+C1+8, y+13); doc.setTextColor(0); y+=20;
+  days.forEach((ds,i)=>{ doc.setFont('helvetica','normal'); doc.setFontSize(10.5); const al=hasA?doc.splitTextToSize(x.areas[i]||'—', W-C1-16):[], h=Math.max(20, 6+13*al.length);
+    if(y+h>730){ doc.addPage(); y=60; }
+    if(i%2) { doc.setFillColor(247,248,251); doc.rect(L0, y, W, h, 'F'); } doc.setDrawColor(215,218,226); doc.setLineWidth(0.5); doc.line(L0, y+h, R0, y+h);
+    doc.text(dLong(ds,'en'), L0+8, y+14); if(hasA) doc.text(al, L0+C1+8, y+14); y+=h; });
+  y+=24; if(y>700){ doc.addPage(); y=60; }
+  doc.setFontSize(10.5); doc.text('Questions? Please contact us; we are happy to help.', L0, y); y+=18;
+  doc.setFont('helvetica','bold'); doc.text(me?.name||'PF Building Services', L0, y); y+=13; doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(70);
+  doc.text([me?.email||invS('email'), `Office ${invS('phone')}`].filter(Boolean).join('  ·  '), L0, y);
+  doc.setFontSize(8.5); doc.setTextColor(110); doc.text(`PF Building Services · ${String(invS('address')||'').replace(/\n/g,', ')}${invS('license')?' · Lic. #'+invS('license'):''} · ${String(invS('website')||'').replace(/^https?:\/\//,'').replace(/\/$/,'')}`, L0+W/2, 760, {align:'center'});
+  return doc; }
+function ntBoxHTML(p){ const v=ntVisit(p), N=ntOf(p).notices, last=N[N.length-1];
+  if(!v) return '<div class="note" style="margin:0">Schedule the job first: the notice takes its dates and hours from the Schedule.</div>';
+  const ds=ntDays(v), sent=ntSentFor(p, v);
+  return `<div class="toolbar" style="margin:0;flex-wrap:wrap;gap:8px;justify-content:space-between"><span>Next: ${esc(fmtD(ds[0]))}${ds.length>1?' – '+esc(fmtD(ds[ds.length-1])):''} · ${sent.length?`✓ notice sent ${esc(fmtD(sent[sent.length-1].at))} to ${esc(sent[sent.length-1].to)}`:'<b>notice not sent yet</b>'}${last&&!sent.length?` · last one ${esc(fmtD(last.at))}`:''}</span><button type="button" class="btn small" id="ntOpen">📣 Client notice</button></div>
+    <div class="note" style="margin:4px 0 0">A one-page notice for the property manager or building engineer to share with tenants, security and engineering: location, hours, start date and floors per day.</div>`; }
 
 const phRedraw = () => { for(const b of document.querySelectorAll('#drawer [data-phbox]')) b.innerHTML=photosHTML(draft, canEditDraft(), b.dataset.phbox); };
 const phClient = ph => ph.client!==false, phCrew = ph => ph.crew!==false;   // where each photo prints: the client's proposal PDF / the crew's job packet
@@ -2718,7 +2854,7 @@ async function fuSend(kind){
   if(ok){ const t=iso(today()); draft.lastFollowUp=t; const o=P.find(x=>x.num===draft.num); if(o) o.lastFollowUp=t; const ol=$('#openline'); if(ol) ol.innerHTML=openLine(draft); loadActivity(draft.num); if(kind!=='copy') toast('Follow-up logged'); }
 }
 $('#drawer').addEventListener('click', e=>{ const t=e.target.closest('button'); if(!t) return; if(t.id==='fuBtn') fuOpen(); else if(t.dataset.fusend) fuSend(t.dataset.fusend);
-  else if(t.id==='cwOpen') cwEdit(draft); else if(t.id==='spPick') spPicker(); else if(t.id==='spUse') spUse().catch(err=>toast('SharePoint: '+err.message)); });
+  else if(t.id==='cwOpen') cwEdit(draft); else if(t.id==='ntOpen') ntEdit(draft); else if(t.id==='spPick') spPicker(); else if(t.id==='spUse') spUse().catch(err=>toast('SharePoint: '+err.message)); });
 $('#drawer').addEventListener('change', e=>{ if(e.target.id==='spClient'){ $('#spProp').value=''; spFill(true).catch(err=>toast(err.message)); } else if(e.target.id==='spProp'||e.target.id==='spSvc') spFill(false).catch(err=>toast(err.message)); });
 
 // ---------- remember clients & properties from past proposals ----------
@@ -5334,6 +5470,9 @@ function renderSettings(){
       <div class="note">After a question, the report goes to the office this many minutes later if he doesn't answer. Once he answers, it goes about 3 minutes after his last message.</div>
       <label class="f">Email the reports to<input id="s-frto" value="${esc((S.fieldReportTo||[]).join(', '))}" placeholder="oscar@pfbuildingservices.com" ${owner?'':'disabled'}></label>
       <div class="note">Comma between emails. ${owner?'Saved with Save settings.':'Only the Owner can change who gets them.'} Setup steps: SETUP_INTEGRATIONS.md → WhatsApp field reports.</div></div>`:''}
+    <div class="card listedit" style="margin-bottom:16px"><h3>Client notice wording</h3><div class="note" style="margin:0 0 8px">The message on the 📣 Client notice the office sends the property manager / building engineer before the crew comes. Blank = the built-in wording. The office can still change it on each notice.</div>
+      ${Object.entries(NT_KINDS).map(([k,t])=>`<label class="f">${esc(t)}<textarea id="s-nt-${k}" rows="2" ${ro}>${esc(ntText(k))}</textarea></label>`).join('')}
+      <label class="f">For security, engineering &amp; tenants<textarea id="s-nt-access" rows="2" ${ro}>${esc(ntText('access'))}</textarea></label></div>
     ${ta('s-esterms','Spanish words for crew emails', (S.esTerms||[]).join('\n'), 'English | Español, one per line (e.g. "Loading dock | Andén de carga"). The scope of work is translated with these plus the built-in list for techs who get their schedule in Spanish.')}
     ${ta('s-equip','Equipment (schedule)', equipList().join('\n'), 'One per line.')}
     ${ta('s-veh','Vehicles', (S.vehicles||[]).join('\n'), 'One per line, e.g. Truck 1 (white F-250). Vehicles added in Warehouse → Vehicles show up on the schedule too, so there is no need to type them twice.')}
@@ -5509,7 +5648,7 @@ $('#settingsBody').addEventListener('click', async e=>{
       goals:L('s-goals').map(l=>{ const [a,b,c]=l.split('|').map(x=>x.trim()); return [a, num(b), num(String(c||'').replace(/[$,]/g,''))]; }).filter(g=>g[0]),
       estTiers:pair('s-tiers',(a,b)=>[(Number(a)||0)/100,(Number(b)||0)/100]).sort((x,y)=>x[0]-y[0]),
       reportAppUrl:/hooks\.zapier\.com/i.test($('#s-rpt').value)?'':$('#s-rpt').value.trim(), marginFloor:(Number($('#s-floor').value)||0)/100, belowFloorShare:(Number($('#s-share').value)||0)/100, estBdShare:(num($('#s-estbd').value)??100)/100, priceIncrease:(num($('#s-pinc').value)??5)/100, expiryDays:Number($('#s-exp').value)||90, crmStart:$('#s-crmstart')?.value||'',
-      ...readCrewCard(), esTerms:L('s-esterms').filter(l=>l.includes('|')), equipment:L('s-equip'), vehicles:L('s-veh'),
+      ...readCrewCard(), esTerms:L('s-esterms').filter(l=>l.includes('|')), notice:Object.fromEntries([...Object.keys(NT_KINDS),'access'].map(k=>[k, (v=>v===NT_DEF[k]?'':v)(($('#s-nt-'+k)?.value||'').trim())])), equipment:L('s-equip'), vehicles:L('s-veh'),
       invoice:{ reminders:String($('#s-invrem').value||'').split(/[,\s]+/).map(Number).filter(n=>Number.isFinite(n)).sort((a,b)=>a-b), terms:Math.max(0,Math.round(num($('#s-invterms').value)??30)), message:$('#s-invmsg').value.trim(), footer:$('#s-invfoot').value.trim(), address:$('#s-invaddr').value.trim(), phone:$('#s-invphone').value.trim(), email:$('#s-invemail').value.trim(), website:$('#s-invweb').value.trim(), license:$('#s-invlic').value.trim() } };
     const {error}=await sb.from('settings').update({data, updated_at:new Date().toISOString(), updated_by:me.name}).eq('id',1);
     if(error){ toast(error.message); return; } S=Object.assign(structuredClone(DEFAULTS),data); toast('Settings saved'); renderAll(); await fixTechNames(); await offUpcoming();
@@ -6018,8 +6157,9 @@ function visPop(v, anchor){ visPopClose();
     ${v.supervisor?`<div class="vp-r"><span>🦺</span><span>Supervisor: ${esc(v.supervisor)}</span></div>`:''}
     ${(rq=>rq.length?`<div class="vp-r"><span>📌</span><span style="color:#b42318"><b>Client requests:</b> ${esc(rq.map(r=>r.text).join(' · '))}</span></div>`:'')(visReqs(v))}
     ${!p&&v.kind==='job'?`<div class="vp-r vpwarn"><span>⚠</span><span>Not linked to a CRM job${v.job_no?' (Job #'+esc(v.job_no)+')':''}, so it can't be invoiced or opened as a job yet.${mgr?' Link it to its job, or make it a job.':''}</span></div>`:''}
+    ${p&&v.kind==='job'?(ns=>`<div class="vp-r"><span>📣</span><span>${ns.length?`Client notice sent ${esc(fmtD(ns[ns.length-1].at))} to ${esc(ns[ns.length-1].to)}`:'<span class="note" style="margin:0">Client notice not sent yet</span>'}</span></div>`)(ntSentFor(p,v)):''}
     ${p&&canMoney()?`<div class="vp-r" data-vpinv><span>💵</span><span>${money(isRecurring(p)?num(p.amount):wonAmt(p))}${isRecurring(p)?' /visit':''} · <span class="note" style="margin:0">invoice…</span></span></div>`:''}
-    <div class="toolbar" style="margin:8px 0 0;gap:6px;flex-wrap:wrap"><span style="flex:1"></span>${p?'<button type="button" class="btn ghost small" data-vp="job">Open job</button>':''}${p&&canMoney()&&v.kind==='job'?'<button type="button" class="btn ghost small" data-vp="inv">Invoice</button>':''}${v.kind==='job'&&(v.techs||[]).length?'<button type="button" class="btn ghost small" data-vp="mail">✉ Email crew</button>':''}${!p&&v.kind==='job'&&mgr?'<button type="button" class="btn ghost small" data-vp="link">Link to a job</button><button type="button" class="btn ghost small" data-vp="mkjob">Make it a job</button>':''}<button type="button" class="btn small" data-vp="edit">${mgr?'Edit':'View'}</button></div>`;
+    <div class="toolbar" style="margin:8px 0 0;gap:6px;flex-wrap:wrap"><span style="flex:1"></span>${p?'<button type="button" class="btn ghost small" data-vp="job">Open job</button>':''}${p&&canMoney()&&v.kind==='job'?'<button type="button" class="btn ghost small" data-vp="inv">Invoice</button>':''}${v.kind==='job'&&(v.techs||[]).length?'<button type="button" class="btn ghost small" data-vp="mail">✉ Email crew</button>':''}${p&&v.kind==='job'&&mgr?'<button type="button" class="btn ghost small" data-vp="notice">📣 Client notice</button>':''}${!p&&v.kind==='job'&&mgr?'<button type="button" class="btn ghost small" data-vp="link">Link to a job</button><button type="button" class="btn ghost small" data-vp="mkjob">Make it a job</button>':''}<button type="button" class="btn small" data-vp="edit">${mgr?'Edit':'View'}</button></div>`;
   document.body.appendChild(el);
   const r=anchor.getBoundingClientRect(), w=el.offsetWidth, h=el.offsetHeight;
   let x=r.right+6, y=r.top; if(x+w>innerWidth-8) x=Math.max(8, r.left-w-6); if(y+h>innerHeight-8) y=Math.max(8, innerHeight-h-8);
@@ -6031,6 +6171,7 @@ function visPop(v, anchor){ visPopClose();
     if(a==='edit') visEdit(v);
     if(a==='mail') visMail(v, {day:anchor.closest('[data-day]')?.dataset.day});
     if(a==='inv') invForVisit(v);
+    if(a==='notice' && p) ntEdit(p, v);
     if(a==='link') linkVisitJob(v);
     if(a==='mkjob') jobFromVisit(v);
     if(a==='job' && p){ SCHED_PICK=v.id; openDrawer(p.num, {vis:v.id}); } });

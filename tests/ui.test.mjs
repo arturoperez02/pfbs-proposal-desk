@@ -2235,6 +2235,49 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 74b. Client notice (Arturo 12/11, like the competitors' "window washing memo"): from the Schedule card, dates + hours from the
+//      visit, floors quick fill top → bottom, To the job contact + an engineer typed in, PDF with no crew / prices, record on the job
+{
+  const loc = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const R = n => { const d = new Date(); d.setDate(d.getDate() + n); return loc(d); };
+  const j = { num: 'PFBS-2202', date_sent: '2026-10-01', sent_by: 'Arturo', client: 'Spear Owner LLC', property: 'Spear Tower', site_address: '201 Spear St\nSan Francisco, CA 94105', contact_name: 'Jenna Lopez', contact_email: 'jenna@example.com', amount: 18000, status: 'Scheduled', date_resolved: '2026-10-10', hcp_job: '10950', items: [{ type: 'Service', qty: 1, description: 'Interior perimeter window cleaning', amount: 18000 }] };
+  const vis = [{ id: 'n1', num: 'PFBS-2202', kind: 'job', status: 'Scheduled', visit_date: R(3), end_date: R(6), skip_weekends: false, start_time: '18:00', end_time: '02:00', techs: ['Rigo Perez'], work: [], equipment: [] }];
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 }, acceptDownloads: true }); pg.on('pageerror', e => errs.push('t74b ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(([x, v]) => { window.MOCK_EXTRA = [x]; window.MOCK_VIS = v; sessionStorage.clear(); window.OPENED = []; window.open = u => { window.OPENED.push(u); return null; }; try { localStorage.setItem('pfbs.schView', 'month'); } catch (_) {} }, [j, vis]);
+  await pg.goto(BASE); await pg.waitForTimeout(900);
+  await pg.click('#tabs [data-tab="schedule"]'); await pg.waitForSelector('[data-vis="n1"]', T); await pg.click('[data-vis="n1"]');
+  assert.match(await pg.textContent('.vpop'), /Client notice not sent yet/);
+  await pg.click('.vpop [data-vp="notice"]'); await pg.waitForSelector('dialog.ntdlg', T);
+  assert.equal(await pg.$eval('dialog.ntdlg [name="kind"]', e => e.value), 'interior', 'interior windows from the scope');
+  assert.equal(await pg.$eval('dialog.ntdlg [name="hours"]', e => e.value), '6:00 PM – 2:00 AM', 'hours from the visit');
+  assert.equal(await pg.$$eval('dialog.ntdlg tr[data-nt]', L => L.length), 4, 'one row per work day');
+  await pg.fill('dialog.ntdlg [name="fl"]', '18–2'); await pg.fill('dialog.ntdlg [name="per"]', '5'); await pg.fill('dialog.ntdlg [name="skip"]', '1'); await pg.click('dialog.ntdlg [data-a="fill"]');
+  assert.equal(await pg.$eval('dialog.ntdlg tr[data-nt="0"] [data-ntf="area"]', e => e.value), 'Floors 18, 17, 16, 15, 14');
+  assert.equal(await pg.$eval('dialog.ntdlg tr[data-nt="3"] [data-ntf="area"]', e => e.value), 'Floors 3, 2');
+  await pg.fill('dialog.ntdlg [name="extra"]', 'engineer@example.com');
+  const [dl] = await Promise.all([pg.waitForEvent('download', T), pg.click('dialog.ntdlg [data-a="send"]')]); await pg.waitForTimeout(800);
+  assert.match(dl.suggestedFilename(), /Client Notice/);
+  const pdf = (await import('node:fs')).readFileSync(await dl.path(), 'latin1');
+  assert.ok(/Building Notice/.test(pdf) && /INTERIOR WINDOW CLEANING NOTICE/.test(pdf) && /201 Spear St/.test(pdf) && /Floors 18, 17, 16, 15, 14/.test(pdf) && /6:00 PM/.test(pdf), 'pdf text');
+  assert.ok(!/Rigo|18,000|18000/.test(pdf), 'no crew or prices on the notice');
+  const cs = await pg.evaluate(() => DBX.proposals.find(x => x.num === 'PFBS-2202').client_schedule);
+  assert.equal(cs.notices.length, 1); assert.equal(cs.notices[0].to, 'jenna@example.com; engineer@example.com'); assert.equal(cs.notices[0].from, R(3)); assert.equal(cs.notices[0].through, R(6));
+  assert.equal(cs.notice.areas[R(4)], 'Floors 13, 12, 11, 10, 9', 'floors kept for next time');
+  const url = decodeURIComponent((await pg.evaluate(() => window.OPENED))[0] || '');
+  assert.match(url, /to=jenna@example\.com; engineer@example\.com[\s\S]*Interior Window Cleaning notice – Spear Tower[\s\S]*Hello,\n\nAttached is the notice for the upcoming interior window cleaning at Spear Tower/);
+  assert.ok(!/Best regards|Rigo/.test(url), 'no signature, no crew');
+  await pg.click('[data-vis="n1"]'); assert.match(await pg.textContent('.vpop'), /Client notice sent .* to jenna@example\.com/);
+  // the work schedule's save keeps the notice record
+  await pg.click('.vpop [data-vp="job"]'); await pg.waitForSelector('#drawer:not([hidden])', T);
+  await pg.evaluate(() => document.querySelector('#drawer [data-dtab="job"],#drawer [data-tab2="job"]')?.click());
+  await pg.waitForSelector('#ntOpen', { state: 'attached', timeout: 8000 }); assert.match(await pg.textContent('#ntBox'), /notice sent/);
+  await pg.evaluate(() => document.getElementById('cwOpen').click()); await pg.waitForSelector('dialog.cwdlg:not(.ntdlg)', T);
+  await pg.click('dialog.cwdlg:not(.ntdlg) [data-a="save"]'); await pg.waitForTimeout(500);
+  assert.equal((await pg.evaluate(() => DBX.proposals.find(x => x.num === 'PFBS-2202').client_schedule)).notices.length, 1, 'work schedule save keeps notices');
+  await pg.close();
+}
+
 // 75. Managed by → "+ Add a management company…" (Arturo 10/28: Action Property Management wasn't on the list): saved as its
 //     own client of type Management company, picked right away, kept on Save
 {
