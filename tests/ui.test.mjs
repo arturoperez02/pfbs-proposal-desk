@@ -2278,6 +2278,37 @@ pg = await page('reports.html?u=e@x.com', { email: 'e@x.com' }); assert.match(aw
   await pg.close();
 }
 
+// 74c. Service schedule (Arturo 12/11, like the competitors' yearly sheet): recurring job, dates from the repeat rule, the monthly line on
+//      every visit, the semi-annual one spread to June + December (ticks can move it), PDF with scope + frequency, no prices, record on the job
+{
+  const Y = new Date().getFullYear() + 1;
+  const j = { num: 'PFBS-2203', date_sent: '2026-10-01', sent_by: 'Arturo', client: 'Spear Owner LLC', property: '201 Spear St', site_address: '201 Spear St\nSan Francisco, CA 94105', contact_name: 'Jenna Lopez', contact_email: 'jenna@example.com', amount: 900, status: 'Scheduled', date_resolved: '2026-10-10', hcp_job: '10960',
+    items: [{ type: 'Service', qty: 1, frequency: 'Monthly', description: 'Glass cleaning: lobby / entrance\n• Wash lobby windows & revolving doors in/out', amount: 900 }, { type: 'Service', qty: 1, frequency: 'Semi-annual', description: 'Retail exterior window washing', amount: 2400 }] };
+  const ser = [{ id: 's-ss', num: 'PFBS-2203', rule: { every: 1, unit: 'month', mode: 'nth', nth: 3, weekday: 6 }, starts: `${Y}-01-01`, ends: { type: 'never' }, template: { start_time: '07:00', end_time: '15:30' }, exceptions: [], active: true }];
+  const pg = await b.newPage({ viewport: { width: 1300, height: 900 }, acceptDownloads: true }); pg.on('pageerror', e => errs.push('t74c ' + e.message));
+  await pg.route(/fonts\.googleapis|fonts\.gstatic|open-meteo/, r => r.abort());
+  await pg.addInitScript(([x, s]) => { window.MOCK_EXTRA = [x]; window.MOCK_SERIES = s; window.MOCK_SETTINGS = { frequencies: [['One-time', 1], ['Annual', 1], ['Semi-annual', 2], ['Quarterly', 4], ['Monthly', 12], ['Weekly', 52]] }; sessionStorage.clear(); window.OPENED = []; window.open = u => { window.OPENED.push(u); return null; }; }, [j, ser]);
+  await pg.goto(BASE + '#job=PFBS-2203'); await pg.waitForTimeout(1200); await pg.waitForSelector('#drawer:not([hidden])', T);
+  await pg.evaluate(() => document.querySelector('#drawer [data-dtab="job"],#drawer [data-tab2="job"]')?.click());
+  await pg.waitForSelector('#ssOpen', { state: 'attached', timeout: 8000 });
+  assert.match(await pg.textContent('#ssBox'), new RegExp(`${Y}: 12 visits[\\s\\S]*not sent yet`));
+  await pg.evaluate(() => document.getElementById('ssOpen').click()); await pg.waitForSelector('dialog.ssdlg', T);
+  assert.equal(await pg.$$eval('dialog.ssdlg tr[data-ss]', L => L.length), 12, 'twelve monthly dates from the repeat rule');
+  const semi = await pg.$$eval('dialog.ssdlg tr[data-ss]', L => L.map(t => t.querySelector('[data-ssl="1"]').checked));
+  assert.deepEqual(semi.map((c, i) => c ? i : -1).filter(i => i >= 0), [5, 11], 'semi-annual on June and December');
+  assert.ok(await pg.$$eval('dialog.ssdlg [data-ssl="0"]', L => L.every(c => c.checked)), 'monthly on every visit');
+  const [dl] = await Promise.all([pg.waitForEvent('download', T), pg.click('dialog.ssdlg [data-a="send"]')]); await pg.waitForTimeout(800);
+  assert.match(dl.suggestedFilename(), new RegExp(`Service Schedule ${Y}`));
+  const pdf = (await import('node:fs')).readFileSync(await dl.path(), 'latin1');
+  assert.ok(/Service Schedule/.test(pdf) && /\+ Retail exterior window washing/.test(pdf) && /Frequency: Semi-annual/.test(pdf) && new RegExp(`June \\d+, ${Y}`).test(pdf) && /Dates subject to confirmation/.test(pdf), 'pdf text');
+  assert.ok(!/900|2,400|2400/.test(pdf.replace(/\d{4,}\s+\d+\s+obj|\/Length \d+/g, '')) || !/\$/.test(pdf), 'no prices');
+  const cs = await pg.evaluate(() => DBX.proposals.find(x => x.num === 'PFBS-2203').client_schedule);
+  assert.equal(cs.svcSent.length, 1); assert.equal(cs.svcSent[0].year, Y); assert.equal(Object.keys(cs.svcPlan).length, 12);
+  const url = decodeURIComponent((await pg.evaluate(() => window.OPENED))[0] || '');
+  assert.match(url, new RegExp(`to=jenna@example\\.com[\\s\\S]*${Y} service schedule – 201 Spear St[\\s\\S]*Hi Jenna,\\n\\nAttached is the ${Y} service schedule for 201 Spear St\\.`));
+  await pg.close();
+}
+
 // 75. Managed by → "+ Add a management company…" (Arturo 10/28: Action Property Management wasn't on the list): saved as its
 //     own client of type Management company, picked right away, kept on Save
 {
